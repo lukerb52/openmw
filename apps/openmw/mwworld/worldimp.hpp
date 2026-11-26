@@ -425,6 +425,9 @@ namespace MWWorld
         /// @param cursor Y (relative 0-1)
         /// @param number of objects to place
 
+        // Call once when a non-player NPC dies to release held equipment into the world.
+        void releaseNpcEquipment(const Ptr& actor) override;
+
         MWWorld::Ptr dropObjectOnGround(
             const MWWorld::Ptr& actor, const MWWorld::Ptr& object, int amount, bool copy = true) override;
         ///< copy and place an object into the gameworld at the given actor's position

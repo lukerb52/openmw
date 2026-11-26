@@ -225,6 +225,27 @@ WindowModeWindowed: "Windowed"
 WindowModeWindowedFullscreen: "Windowed Fullscreen"
 WobblyShores: "Wobbly Shores"
 
+# Jiggle physics settings
+JigglePhysics: "Jiggle Physics"
+JiggleBoneNote: "Breast/butt jiggle physics settings. Reload models to apply rig changes."
+JiggleAutoRig: "Automatically rig female NPC body meshes"
+JiggleSeamWelding: "Keep jiggle mesh seams closed"
+JiggleStiffnessValue: "Jiggle Stiffness ({value, number, ::.0})"
+JiggleStiffnessLow: "Loose"
+JiggleStiffnessHigh: "Stiff"
+JiggleDampingValue: "Jiggle Damping ({value, number, ::.0})"
+JiggleDampingLow: "Bouncy"
+JiggleDampingHigh: "Settled"
+JiggleMaxDisplacementValue: "Jiggle Max Displacement ({value, number, ::.0})"
+JiggleMaxDisplacementLow: "Subtle"
+JiggleMaxDisplacementHigh: "Extreme"
+JiggleBreastZOffsetValue: "Jiggle Breast Z Offset ({value, number, ::.0})"
+JiggleBreastZOffsetLow: "Lower"
+JiggleBreastZOffsetHigh: "Higher"
+JiggleButtZOffsetValue: "Jiggle Butt Z Offset ({value, number, ::.0})"
+JiggleButtZOffsetLow: "Lower"
+JiggleButtZOffsetHigh: "Higher"
+
 
 # Controller button names
 

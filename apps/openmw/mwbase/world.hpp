@@ -337,6 +337,8 @@ namespace MWBase
         /// @param cursor Y (relative 0-1)
         /// @param number of objects to place
 
+        virtual void releaseNpcEquipment(const MWWorld::Ptr&) {}
+
         virtual MWWorld::Ptr dropObjectOnGround(
             const MWWorld::Ptr& actor, const MWWorld::Ptr& object, int amount, bool copy = true)
             = 0;

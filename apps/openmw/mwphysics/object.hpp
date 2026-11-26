@@ -9,6 +9,8 @@
 #include <map>
 #include <mutex>
 
+class btBoxShape;
+
 namespace Resource
 {
     class BulletShapeInstance;
@@ -30,7 +32,7 @@ namespace MWPhysics
     {
     public:
         Object(const MWWorld::Ptr& ptr, osg::ref_ptr<Resource::BulletShapeInstance> shapeInstance, osg::Quat rotation,
-            int collisionType, PhysicsTaskScheduler* scheduler);
+            int collisionType, PhysicsTaskScheduler* scheduler, float mass = 0.f);
         ~Object() override;
 
         const Resource::BulletShapeInstance* getShapeInstance() const;
@@ -39,6 +41,10 @@ namespace MWPhysics
         void updatePosition();
         void commitPositionChange();
         btTransform getTransform() const;
+        bool isDynamic() const { return mDynamicShape != nullptr; }
+        bool syncDynamicTransform();
+        void applyBuoyancy(float waterLevel, float gravity);
+        void applyImpulse(const btVector3& impulse, const btVector3& angularImpulse);
         /// Return solid flag. Not used by the object itself, true by default.
         bool isSolid() const;
         void setSolid(bool solid);
@@ -52,6 +58,11 @@ namespace MWPhysics
 
     private:
         osg::ref_ptr<Resource::BulletShapeInstance> mShapeInstance;
+        std::unique_ptr<btBoxShape> mDynamicShape;
+        btVector3 mLocalCenter{ 0, 0, 0 };
+        float mMass = 0.f;
+        btVector3 mPendingImpulse{ 0, 0, 0 };
+        btVector3 mPendingAngularImpulse{ 0, 0, 0 };
         std::map<int, osg::NodePath> mRecordIndexToNodePath;
         bool mSolid;
         btVector3 mScale;

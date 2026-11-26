@@ -40,6 +40,7 @@
 #include "../mwbase/world.hpp"
 
 #include "actorutil.hpp"
+#include "jiggleautorig.hpp"
 #include "postprocessor.hpp"
 #include "renderbin.hpp"
 #include "renderingmanager.hpp"
@@ -516,8 +517,10 @@ namespace MWRender
         }
 
         setObjectRoot(smodel, true, true, false);
+        mJiggleRestSkeleton = VFS::Path::Normalized(smodel);
 
         updateParts();
+        attachJiggleBoneControllers();
 
         if (!base.empty())
             addAnimSource(base, smodel);
@@ -684,6 +687,14 @@ namespace MWRender
 
         if (wasArrowAttached)
             attachArrow();
+
+        if (mViewMode == VM_Normal && !isWerewolf && !mNpc->isMale() && Settings::game().mJiggleAutoRig)
+        {
+            const auto restSkeleton = mResourceSystem->getSceneManager()->getTemplate(mJiggleRestSkeleton, false);
+            if (restSkeleton)
+                JiggleAutoRig::run(*mObjectRoot, *restSkeleton);
+        }
+        refreshVerletClothControllers();
     }
 
     PartHolderPtr NpcAnimation::insertBoundedPart(VFS::Path::NormalizedView model, std::string_view bonename,

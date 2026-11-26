@@ -15,6 +15,8 @@
 #include <BulletCollision/CollisionShapes/btConeShape.h>
 #include <BulletCollision/CollisionShapes/btSphereShape.h>
 #include <BulletCollision/CollisionShapes/btStaticPlaneShape.h>
+#include <BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.h>
+#include <BulletDynamics/Dynamics/btDiscreteDynamicsWorld.h>
 
 #include <LinearMath/btQuickprof.h>
 #include <LinearMath/btVector3.h>
@@ -22,6 +24,7 @@
 #include <components/debug/debuglog.hpp>
 #include <components/esm3/loadgmst.hpp>
 #include <components/esm3/loadmgef.hpp>
+#include <components/misc/constants.hpp>
 #include <components/misc/convert.hpp>
 #include <components/misc/resourcehelpers.hpp>
 #include <components/misc/strings/conversion.hpp>
@@ -111,8 +114,10 @@ namespace MWPhysics
         mDispatcher = std::make_unique<btCollisionDispatcher>(mCollisionConfiguration.get());
         mBroadphase = std::make_unique<btDbvtBroadphase>();
 
-        mCollisionWorld
-            = std::make_unique<btCollisionWorld>(mDispatcher.get(), mBroadphase.get(), mCollisionConfiguration.get());
+        mConstraintSolver = std::make_unique<btSequentialImpulseConstraintSolver>();
+        mCollisionWorld = std::make_unique<btDiscreteDynamicsWorld>(
+            mDispatcher.get(), mBroadphase.get(), mConstraintSolver.get(), mCollisionConfiguration.get());
+        mCollisionWorld->setGravity(btVector3(0, 0, -Constants::GravityConst * Constants::UnitsPerMeter));
 
         // Don't update AABBs of all objects every frame. Most objects in MW are static, so we don't need this.
         // Should a "static" object ever be moved, we have to update its AABB manually using
@@ -405,7 +410,7 @@ namespace MWPhysics
     }
 
     void PhysicsSystem::addObject(
-        const MWWorld::Ptr& ptr, VFS::Path::NormalizedView mesh, osg::Quat rotation, int collisionType)
+        const MWWorld::Ptr& ptr, VFS::Path::NormalizedView mesh, osg::Quat rotation, int collisionType, float mass)
     {
         if (ptr.mRef->mData.mPhysicsPostponed)
             return;
@@ -432,11 +437,29 @@ namespace MWPhysics
                 break;
         }
 
-        auto obj = std::make_shared<Object>(ptr, shapeInstance, rotation, collisionType, mTaskScheduler.get());
+        auto obj = std::make_shared<Object>(ptr, shapeInstance, rotation, collisionType, mTaskScheduler.get(),
+            collisionType == CollisionType_World && !shapeInstance->isAnimated() ? mass : 0.f);
         mObjects.emplace(ptr.mRef, obj);
+        if (obj->isDynamic())
+            mDynamicObjects.emplace(ptr.mRef, obj.get());
 
         if (obj->isAnimated())
             mAnimatedObjects.emplace(obj.get(), false);
+    }
+
+    bool PhysicsSystem::isDynamicObject(const MWWorld::ConstPtr& ptr) const
+    {
+        return mDynamicObjects.contains(ptr.mRef);
+    }
+
+    void PhysicsSystem::applyObjectImpulse(
+        const MWWorld::Ptr& ptr, const osg::Vec3f& impulse, const osg::Vec3f& torque)
+    {
+        if (const auto found = mObjects.find(ptr.mRef); found != mObjects.end() && found->second->isDynamic())
+        {
+            found->second->applyImpulse(Misc::Convert::toBullet(impulse), Misc::Convert::toBullet(torque));
+            mTaskScheduler->updateSingleAabb(found->second);
+        }
     }
 
     void PhysicsSystem::remove(const MWWorld::Ptr& ptr)
@@ -444,6 +467,7 @@ namespace MWPhysics
         if (auto foundObject = mObjects.find(ptr.mRef); foundObject != mObjects.end())
         {
             mAnimatedObjects.erase(foundObject->second.get());
+            mDynamicObjects.erase(ptr.mRef);
 
             mObjects.erase(foundObject);
         }
@@ -692,6 +716,49 @@ namespace MWPhysics
         }
     }
 
+    void PhysicsSystem::stepDynamicObjects(float dt)
+    {
+        if (mDynamicObjects.empty())
+        {
+            mDynamicsTimeAccum = 0.f;
+            return;
+        }
+
+        constexpr int maxSteps = 4;
+        mDynamicsTimeAccum = std::min(mDynamicsTimeAccum + dt, maxSteps * mPhysicsDt);
+        if (mDynamicsTimeAccum < mPhysicsDt)
+            return;
+
+        mTaskScheduler->prepareDynamics();
+        for (int step = 0; step < maxSteps && mDynamicsTimeAccum >= mPhysicsDt; ++step)
+        {
+            if (Settings::physics().mEnableBuoyancy)
+            {
+                for (const auto& [_, object] : mDynamicObjects)
+                {
+                    const auto* cell = object->getPtr().getCell();
+                    if (cell && cell->getCell()->hasWater())
+                        object->applyBuoyancy(cell->getWaterLevel(), Constants::GravityConst * Constants::UnitsPerMeter);
+                }
+            }
+            mTaskScheduler->stepDynamics(mPhysicsDt);
+            mDynamicsTimeAccum -= mPhysicsDt;
+        }
+    }
+
+    void PhysicsSystem::moveDynamicObjects(
+        const std::function<void(const MWWorld::Ptr&, const osg::Vec3f&, const osg::Quat&)>& move)
+    {
+        // Moving a reference across a cell boundary may remove its Bullet body.
+        std::vector<std::pair<MWWorld::Ptr, btTransform>> moved;
+        for (const auto& [_, object] : mDynamicObjects)
+            if (object->syncDynamicTransform())
+                moved.emplace_back(object->getPtr(), object->getTransform());
+        for (const auto& [ptr, transform] : moved)
+            if (isDynamicObject(ptr))
+                move(ptr, Misc::Convert::toOsg(transform.getOrigin()), Misc::Convert::toOsg(transform.getRotation()));
+    }
+
     void PhysicsSystem::stepSimulation(
         float dt, bool skipSimulation, osg::Timer_t frameStart, unsigned int frameNumber, osg::Stats& stats)
     {
@@ -720,9 +787,13 @@ namespace MWPhysics
         mTimeAccum += dt;
 
         if (skipSimulation)
+        {
+            mDynamicsTimeAccum = 0.f;
             mTaskScheduler->resetSimulation(mActors);
+        }
         else
         {
+            stepDynamicObjects(dt);
             std::vector<Simulation>& simulations = mSimulations[mSimulationsCounter++ % mSimulations.size()];
             prepareSimulation(mTimeAccum >= mPhysicsDt, simulations);
             // modifies mTimeAccum

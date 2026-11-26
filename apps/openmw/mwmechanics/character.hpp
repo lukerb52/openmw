@@ -2,12 +2,18 @@
 #define GAME_MWMECHANICS_CHARACTER_HPP
 
 #include <deque>
+#include <memory>
 
 #include <components/esm3/loadweap.hpp>
 
 #include "../mwworld/ptr.hpp"
 
 #include "../mwrender/animation.hpp"
+
+namespace MWRender
+{
+    class RagdollPoseBridge;
+}
 
 namespace MWWorld
 {
@@ -130,6 +136,7 @@ namespace MWMechanics
         MWWorld::Ptr mPtr;
         MWWorld::Ptr mWeapon;
         MWRender::Animation* mAnimation;
+        std::unique_ptr<MWRender::RagdollPoseBridge> mRagdoll;
 
         struct AnimationQueueEntry
         {
@@ -179,6 +186,7 @@ namespace MWMechanics
         bool mAttackSuccess{ false };
 
         bool mSkipAnim{ false };
+        bool mSkippedAnimationLastUpdate{ false };
 
         // counted for skill increase
         float mSecondsOfSwimming{ 0.f };
@@ -289,6 +297,7 @@ namespace MWMechanics
             uint32_t loops, bool forceLoop);
         void enableLuaAnimations(bool enable);
         void skipAnim();
+        bool skippedAnimationLastUpdate() const { return mSkippedAnimationLastUpdate; }
         bool isAnimPlaying(std::string_view groupName) const;
         bool isScriptedAnimPlaying() const;
         void clearAnimQueue(bool clearScriptedAnims = false);

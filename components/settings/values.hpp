@@ -74,6 +74,8 @@ namespace Settings
 
         static void clear();
 
+        static bool isInitialized() { return sValues != nullptr; }
+
     private:
         static std::unique_ptr<Index> sIndex;
         static std::unique_ptr<Values> sDefaultValues;

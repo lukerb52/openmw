@@ -25,10 +25,13 @@
 #include <components/vfs/manager.hpp>
 
 #include "../mwbase/environment.hpp"
+#include "../mwbase/world.hpp"
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/drawstate.hpp"
 #include "../mwmechanics/weapontype.hpp"
+#include "../mwphysics/raycasting.hpp"
+#include "../mwworld/cell.hpp"
 #include "../mwworld/cellstore.hpp"
 #include "../mwworld/class.hpp"
 #include "../mwworld/esmstore.hpp"
@@ -36,6 +39,7 @@
 #include "../mwworld/ptr.hpp"
 
 #include "actorutil.hpp"
+#include "verletclothcontroller.hpp"
 #include "vismask.hpp"
 
 namespace MWRender
@@ -64,6 +68,39 @@ namespace MWRender
     ActorAnimation::~ActorAnimation()
     {
         removeFromSceneImpl();
+    }
+
+    void ActorAnimation::refreshVerletClothControllers()
+    {
+        if (!mObjectRoot)
+            return;
+
+        VerletClothController::Environment environment;
+        environment.mParameters = [] {
+            const auto& settings = Settings::game();
+            return VerletClothController::Parameters{ settings.mVerletEnabled.get(), settings.mVerletWater.get(),
+                settings.mVerletReactionSpeed.get(), settings.mVerletRootBlend.get() };
+        };
+        environment.mWaterLevel = [this]() -> std::optional<float> {
+            if (!mPtr.isInCell() || !mPtr.getCell()->getCell()->hasWater())
+                return std::nullopt;
+            return mPtr.getCell()->getWaterLevel();
+        };
+        environment.mFloorLevel = [this](const osg::Vec3f& position) -> std::optional<float> {
+            if (!mPtr.isInCell())
+                return std::nullopt;
+            const auto* rayCasting = MWBase::Environment::get().getWorld()->getRayCasting();
+            if (!rayCasting)
+                return std::nullopt;
+
+            constexpr int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap;
+            const auto hit = rayCasting->castRay(
+                position + osg::Vec3f(0.f, 0.f, 4.f), position - osg::Vec3f(0.f, 0.f, 512.f), mask);
+            if (!hit.mHit)
+                return std::nullopt;
+            return hit.mHitPos.z();
+        };
+        VerletClothController::attach(*mObjectRoot, std::move(environment));
     }
 
     PartHolderPtr ActorAnimation::attachMesh(

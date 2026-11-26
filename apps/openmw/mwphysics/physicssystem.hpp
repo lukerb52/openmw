@@ -41,7 +41,8 @@ namespace Resource
     class ResourceSystem;
 }
 
-class btCollisionWorld;
+class btDiscreteDynamicsWorld;
+class btSequentialImpulseConstraintSolver;
 class btBroadphaseInterface;
 class btDefaultCollisionConfiguration;
 class btCollisionDispatcher;
@@ -162,7 +163,10 @@ namespace MWPhysics
         void disableWater();
 
         void addObject(const MWWorld::Ptr& ptr, VFS::Path::NormalizedView mesh, osg::Quat rotation,
-            int collisionType = CollisionType_World);
+            int collisionType = CollisionType_World, float mass = 0.f);
+        bool isDynamicObject(const MWWorld::ConstPtr& ptr) const;
+        void applyObjectImpulse(const MWWorld::Ptr& ptr, const osg::Vec3f& impulse, const osg::Vec3f& torque = {});
+        void moveDynamicObjects(const std::function<void(const MWWorld::Ptr&, const osg::Vec3f&, const osg::Quat&)>& move);
         void addActor(const MWWorld::Ptr& ptr, VFS::Path::NormalizedView mesh);
 
         int addProjectile(
@@ -293,11 +297,13 @@ namespace MWPhysics
         void updateWater();
 
         void prepareSimulation(bool willSimulate, std::vector<Simulation>& simulations);
+        void stepDynamicObjects(float dt);
 
         std::unique_ptr<btBroadphaseInterface> mBroadphase;
         std::unique_ptr<btDefaultCollisionConfiguration> mCollisionConfiguration;
         std::unique_ptr<btCollisionDispatcher> mDispatcher;
-        std::unique_ptr<btCollisionWorld> mCollisionWorld;
+        std::unique_ptr<btSequentialImpulseConstraintSolver> mConstraintSolver;
+        std::unique_ptr<btDiscreteDynamicsWorld> mCollisionWorld;
         std::unique_ptr<PhysicsTaskScheduler> mTaskScheduler;
 
         std::unique_ptr<Resource::BulletShapeManager> mShapeManager;
@@ -305,6 +311,8 @@ namespace MWPhysics
 
         using ObjectMap = std::unordered_map<const MWWorld::LiveCellRefBase*, std::shared_ptr<Object>>;
         ObjectMap mObjects;
+        std::unordered_map<const MWWorld::LiveCellRefBase*, Object*> mDynamicObjects;
+        float mDynamicsTimeAccum = 0.f;
 
         std::map<Object*, bool> mAnimatedObjects; // stores pointers to elements in mObjects
 

@@ -1375,6 +1375,17 @@ namespace MWWorld
         mProjectileManager->processHits();
         mDiscardMovements = false;
         mPhysics->moveActors();
+        mPhysics->moveDynamicObjects([this](const Ptr& ptr, const osg::Vec3f& position, const osg::Quat& rotation) {
+            if (!ptr.getRefData().getBaseNode() || !ptr.getRefData().isEnabled() || !ptr.getCellRef().getCount())
+                return;
+            ESM::Position transform = ptr.getRefData().getPosition();
+            const auto angles = Misc::toEulerAnglesZYX(rotation);
+            std::copy(angles.ptr(), angles.ptr() + 3, transform.rot);
+            ptr.getRefData().setPosition(transform);
+            const Ptr moved = moveObject(ptr, position, false, false);
+            if (moved.getRefData().getBaseNode())
+                mRendering->rotateObject(moved, rotation);
+        });
     }
 
     void World::updateNavigator()
@@ -1397,7 +1408,7 @@ namespace MWWorld
     void World::updateNavigatorObject(
         const MWPhysics::Object& object, const DetourNavigator::UpdateGuard* navigatorUpdateGuard)
     {
-        if (object.getShapeInstance()->mVisualCollisionType != Resource::VisualCollisionType::None)
+        if (object.isDynamic() || object.getShapeInstance()->mVisualCollisionType != Resource::VisualCollisionType::None)
             return;
         const MWWorld::Ptr ptr = object.getPtr();
         const DetourNavigator::ObjectShapes shapes(object.getShapeInstance(),
@@ -2018,6 +2029,48 @@ namespace MWWorld
         }
     }
 
+    void World::releaseNpcEquipment(const Ptr& actor)
+    {
+        if (!Settings::physics().mEnableEquipmentDrops || actor.isEmpty() || actor == getPlayerPtr()
+            || !actor.isInCell() || !actor.getClass().isNpc() || !mWorldScene->isCellActive(*actor.getCell()))
+            return;
+
+        auto& inventory = actor.getClass().getInventoryStore(actor);
+        const auto& origin = actor.getRefData().getPosition();
+        const osg::Quat facing(origin.rot[2], osg::Vec3f(0, 0, -1));
+        for (const auto slot : { InventoryStore::Slot_CarriedRight, InventoryStore::Slot_CarriedLeft })
+        {
+            const auto equipped = inventory.getSlot(slot);
+            if (equipped == inventory.end())
+                continue;
+            const Ptr item = *equipped;
+            if (MWBase::Environment::get().getMechanicsManager()->isBoundItem(item)
+                || item.getClass().getCorrectedModel(item).empty())
+                continue;
+
+            const float side = slot == InventoryStore::Slot_CarriedRight ? 1.f : -1.f;
+            ESM::Position position = origin;
+            position.rot[0] = position.rot[1] = 0.f;
+            const osg::Vec3f start = origin.asVec3() + osg::Vec3f(0.f, 0.f, 45.f);
+            const osg::Vec3f offset = facing * osg::Vec3f(side * 22.f, 16.f, 0.f);
+            const auto hit = mPhysics->castRay(start, start + offset, { actor });
+            const auto spawn = hit.mHit ? start : start + offset;
+            std::copy(spawn.ptr(), spawn.ptr() + 3, position.pos);
+            const Ptr dropped = copyObjectToCell(item, actor.getCell(), position, 1, false);
+            if (dropped.isEmpty())
+                continue;
+            if (!mPhysics->isDynamicObject(dropped) || inventory.remove(item, 1) != 1)
+            {
+                deleteObject(dropped);
+                continue;
+            }
+
+            const float mass = std::clamp(dropped.getClass().getWeight(dropped), 0.1f, 50.f);
+            mPhysics->applyObjectImpulse(dropped, facing * osg::Vec3f(side * 45.f, 35.f, 25.f) * mass,
+                facing * osg::Vec3f(10.f, side * 60.f, 15.f) * mass);
+        }
+    }
+
     MWWorld::Ptr World::dropObjectOnGround(const Ptr& actor, const Ptr& object, int amount, bool copy)
     {
         MWWorld::CellStore* cell = actor.getCell();
@@ -2040,6 +2093,16 @@ namespace MWWorld
         // copy the object and set its count
         Ptr dropped
             = copy ? copyObjectToCell(object, cell, pos, amount, true) : moveObjectToCell(object, cell, pos, true);
+
+        if (mPhysics->isDynamicObject(dropped))
+        {
+            // Start clear of the support surface while preserving vanilla placement for static items.
+            const osg::Vec3f at = dropped.getRefData().getPosition().asVec3();
+            const osg::Vec3f raised = at + osg::Vec3f(0.f, 0.f, 16.f);
+            const auto ceiling = mPhysics->castRay(at + osg::Vec3f(0.f, 0.f, 1.f), raised, { actor, dropped });
+            if (!ceiling.mHit)
+                dropped = moveObject(dropped, raised);
+        }
 
         if (actor == mPlayer->getPlayer()) // Only call if dropped by player
             PCDropped(dropped);

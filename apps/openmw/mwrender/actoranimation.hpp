@@ -46,6 +46,7 @@ namespace MWRender
         void removeFromScene() override;
 
     protected:
+        void refreshVerletClothControllers();
         osg::Group* getBoneByName(std::string_view boneName) const;
         void updateHolsteredWeapon(bool showHolsteredWeapons);
         void updateHolsteredShield(bool showCarriedLeft);

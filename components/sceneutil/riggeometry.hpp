@@ -52,6 +52,13 @@ namespace SceneUtil
         // Convert influences in bone and weight list per vertex format
         void setInfluences(const std::vector<BoneWeights>& influences);
 
+        const std::vector<BoneInfo>& getBoneInfoList() const;
+        std::vector<BoneWeights> getPerVertexInfluences(std::size_t vertexCount) const;
+        // Update both parts of the skin together and invalidate resolved bones.
+        void replaceSkin(std::vector<BoneInfo> bones, const std::vector<BoneWeights>& influences);
+        // Fade jiggle weights toward open mesh boundaries before skinning.
+        void applyJiggleSeamFeather(float distance);
+
         /// Initialize this geometry from the source geometry.
         /// @note The source geometry will not be modified.
         void setSourceGeometry(osg::ref_ptr<osg::Geometry> sourceGeom);

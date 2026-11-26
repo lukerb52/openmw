@@ -18,6 +18,9 @@
 #include <components/loadinglistener/loadinglistener.hpp>
 #include <components/misc/convert.hpp>
 #include <components/misc/resourcehelpers.hpp>
+#include <components/esm3/loadarmo.hpp>
+#include <components/esm3/loadclot.hpp>
+#include <components/esm3/loadweap.hpp>
 #include <components/resource/resourcesystem.hpp>
 #include <components/resource/scenemanager.hpp>
 #include <components/sceneutil/positionattitudetransform.hpp>
@@ -103,6 +106,22 @@ namespace
         return ptr.getClass().getCorrectedModel(ptr);
     }
 
+    float dynamicItemMass(const MWWorld::Ptr& ptr)
+    {
+        const auto& cls = ptr.getClass();
+        const auto& settings = Settings::physics();
+        // Keep authored placements static; only newly dropped/spawned world references are eligible.
+        if (ptr.getCellRef().getRefNum().hasContentFile() || !cls.isItem(ptr) || cls.isGold(ptr))
+            return 0.f;
+        const auto type = ptr.getType();
+        if (!settings.mEnableDynamicObjects
+            && !(settings.mEnableEquipmentDrops && (type == ESM::Weapon::sRecordId || type == ESM::Armor::sRecordId
+                    || type == ESM::Clothing::sRecordId)))
+            return 0.f;
+        const float weight = cls.getWeight(ptr);
+        return std::isfinite(weight) ? std::clamp(weight, 0.1f, 50.f) : 0.f;
+    }
+
     // Null node meant to distinguish objects that aren't in the scene from paged objects
     // TODO: find a more clever way to make paging exclusion more reliable?
     static osg::ref_ptr<SceneUtil::PositionAttitudeTransform> pagedNode = new SceneUtil::PositionAttitudeTransform;
@@ -136,7 +155,12 @@ namespace
         world.applyLoopingParticles(ptr);
 
         if (!model.empty())
-            ptr.getClass().insertObject(ptr, model, rotation, physics);
+        {
+            if (const float mass = dynamicItemMass(ptr); mass > 0.f)
+                physics.addObject(ptr, model, rotation, MWPhysics::CollisionType_World, mass);
+            else
+                ptr.getClass().insertObject(ptr, model, rotation, physics);
+        }
 
         MWBase::Environment::get().getLuaManager()->objectAddedToScene(ptr);
     }
@@ -145,7 +169,7 @@ namespace
         float& lowestPoint, bool isInterior, DetourNavigator::Navigator& navigator,
         const DetourNavigator::UpdateGuard* navigatorUpdateGuard = nullptr)
     {
-        if (const auto object = physics.getObject(ptr))
+        if (const auto object = physics.getObject(ptr); object && !object->isDynamic())
         {
             // Find the lowest point of this collision object in world space from its AABB if interior
             // this point is used to determine the infinite fall cutoff from lowest point in the cell
@@ -373,7 +397,8 @@ namespace MWWorld
         {
             if (const auto object = mPhysics->getObject(ptr))
             {
-                if (object->getShapeInstance()->mVisualCollisionType == Resource::VisualCollisionType::None)
+                if (!object->isDynamic()
+                    && object->getShapeInstance()->mVisualCollisionType == Resource::VisualCollisionType::None)
                     mNavigator.removeObject(DetourNavigator::ObjectId(object), navigatorUpdateGuard);
                 mPhysics->remove(ptr);
             }
@@ -713,7 +738,10 @@ namespace MWWorld
                         if (!model.empty())
                         {
                             const auto rotation = makeNodeRotation(ptr, RotationOrder::direct);
-                            ptr.getClass().insertObjectPhysics(ptr, model, rotation, *mPhysics);
+                            if (const float mass = dynamicItemMass(ptr); mass > 0.f)
+                                mPhysics->addObject(ptr, model, rotation, MWPhysics::CollisionType_World, mass);
+                            else
+                                ptr.getClass().insertObjectPhysics(ptr, model, rotation, *mPhysics);
                         }
                     }
                 }
@@ -1064,7 +1092,8 @@ namespace MWWorld
         MWBase::Environment::get().getLuaManager()->objectRemovedFromScene(ptr);
         if (const auto object = mPhysics->getObject(ptr))
         {
-            if (object->getShapeInstance()->mVisualCollisionType == Resource::VisualCollisionType::None)
+            if (!object->isDynamic()
+                && object->getShapeInstance()->mVisualCollisionType == Resource::VisualCollisionType::None)
                 mNavigator.removeObject(DetourNavigator::ObjectId(object), nullptr);
         }
         else if (mPhysics->getActor(ptr))

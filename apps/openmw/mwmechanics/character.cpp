@@ -34,6 +34,7 @@
 #include <components/sceneutil/positionattitudetransform.hpp>
 
 #include "../mwrender/animation.hpp"
+#include "../mwrender/ragdollposebridge.hpp"
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/luamanager.hpp"
@@ -997,6 +998,7 @@ namespace MWMechanics
 
     void CharacterController::detachAnimation()
     {
+        mRagdoll.reset();
         if (mAnimation)
         {
             persistAnimationState();
@@ -1178,6 +1180,8 @@ namespace MWMechanics
 
     void CharacterController::updatePtr(const MWWorld::Ptr& ptr)
     {
+        if (mRagdoll && (mPtr.isInCell() != ptr.isInCell() || (ptr.isInCell() && mPtr.getCell() != ptr.getCell())))
+            mRagdoll.reset();
         mPtr = ptr;
     }
 
@@ -2450,6 +2454,16 @@ namespace MWMechanics
         osg::Vec3f movementFromAnimation
             = mAnimation->runAnimation(mSkipAnim && !isScriptedAnimPlaying() ? 0.f : duration);
 
+        if (mRagdoll)
+        {
+            const auto* collision = world->getRayCasting();
+            if (mSkipAnim || isScriptedAnimPlaying() || !cls.getCreatureStats(mPtr).isDead() || !collision
+                || !mRagdoll->update(*mAnimation, duration, *collision))
+                mRagdoll.reset();
+            else
+                movementFromAnimation = osg::Vec3f();
+        }
+
         if (mPtr.getClass().isActor() && !isScriptedAnimPlaying())
         {
             if (isMovementAnimationControlled())
@@ -2505,6 +2519,9 @@ namespace MWMechanics
             world->queueMovement(mPtr, movement);
         }
 
+        // Keep the value available until the next update. Mannequin mods conventionally call
+        // SkipAnim every frame to keep a dead NPC posed, and death handling runs after this reset.
+        mSkippedAnimationLastUpdate = mSkipAnim;
         mSkipAnim = false;
 
         mAnimation->enableHeadAnimation(cls.isActor() && !cls.getCreatureStats(mPtr).isDead());
@@ -2780,6 +2797,15 @@ namespace MWMechanics
     {
         if (mDeathState == CharState_None)
         {
+            // Keep stock death animation state and text keys; only the visible pose is overridden.
+            const auto world = MWBase::Environment::get().getWorld();
+            if (Settings::physics().mEnableRagdoll && mAnimation && mPtr.getType() == ESM::REC_NPC_
+                && mPtr != getPlayer() && !mSkipAnim && !mSkippedAnimationLastUpdate && !isScriptedAnimPlaying()
+                && !world->isSwimming(mPtr) && world->getRayCasting())
+                mRagdoll = MWRender::RagdollPoseBridge::create(*mAnimation);
+            if (Settings::physics().mEnableEquipmentDrops && mPtr.getType() == ESM::REC_NPC_ && mPtr != getPlayer()
+                && !mSkipAnim && !mSkippedAnimationLastUpdate)
+                world->releaseNpcEquipment(mPtr);
             playRandomDeath();
             resetCurrentIdleState();
             return Result_DeathAnimStarted;
@@ -2798,6 +2824,7 @@ namespace MWMechanics
 
     void CharacterController::resurrect()
     {
+        mRagdoll.reset();
         if (mDeathState == CharState_None)
             return;
 

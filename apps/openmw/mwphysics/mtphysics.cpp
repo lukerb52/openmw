@@ -19,6 +19,9 @@
 #include <components/misc/barrier.hpp>
 #include <components/settings/values.hpp>
 
+#include <BulletDynamics/Dynamics/btDiscreteDynamicsWorld.h>
+#include <BulletDynamics/Dynamics/btRigidBody.h>
+
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/creaturestats.hpp"
 
@@ -400,7 +403,7 @@ namespace MWPhysics
     };
 
     PhysicsTaskScheduler::PhysicsTaskScheduler(
-        float physicsDt, btCollisionWorld* collisionWorld, MWRender::DebugDrawer* debugDrawer)
+        float physicsDt, btDiscreteDynamicsWorld* collisionWorld, MWRender::DebugDrawer* debugDrawer)
         : mDefaultPhysicsDt(physicsDt)
         , mPhysicsDt(physicsDt)
         , mTimeAccum(0.f)
@@ -656,6 +659,26 @@ namespace MWPhysics
         MaybeExclusiveLock lock(mCollisionWorldMutex, mLockingPolicy);
         mCollisionObjects.insert(collisionObject);
         mCollisionWorld->addCollisionObject(collisionObject, collisionFilterGroup, collisionFilterMask);
+    }
+
+    void PhysicsTaskScheduler::addRigidBody(btRigidBody* body, int group, int mask)
+    {
+        MaybeExclusiveLock lock(mCollisionWorldMutex, mLockingPolicy);
+        mCollisionObjects.insert(body);
+        mCollisionWorld->addRigidBody(body, group, mask);
+    }
+
+    void PhysicsTaskScheduler::prepareDynamics()
+    {
+        // Finish the previous actor/projectile batch before touching rigid bodies.
+        waitForWorkers();
+        updateAabbs();
+    }
+
+    void PhysicsTaskScheduler::stepDynamics(float dt)
+    {
+        MaybeExclusiveLock lock(mCollisionWorldMutex, mLockingPolicy);
+        mCollisionWorld->stepSimulation(dt, 0);
     }
 
     void PhysicsTaskScheduler::removeCollisionObject(btCollisionObject* collisionObject)

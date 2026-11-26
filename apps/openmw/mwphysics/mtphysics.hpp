@@ -18,6 +18,9 @@
 #include "physicssystem.hpp"
 #include "ptrholder.hpp"
 
+class btRigidBody;
+class btDiscreteDynamicsWorld;
+
 namespace Misc
 {
     class Barrier;
@@ -40,7 +43,7 @@ namespace MWPhysics
     class PhysicsTaskScheduler
     {
     public:
-        PhysicsTaskScheduler(float physicsDt, btCollisionWorld* collisionWorld, MWRender::DebugDrawer* debugDrawer);
+        PhysicsTaskScheduler(float physicsDt, btDiscreteDynamicsWorld* collisionWorld, MWRender::DebugDrawer* debugDrawer);
         ~PhysicsTaskScheduler();
 
         /// @brief move actors taking into account desired movements and collisions
@@ -64,7 +67,10 @@ namespace MWPhysics
         void getAabb(const btCollisionObject* obj, btVector3& min, btVector3& max);
         void setCollisionFilterMask(btCollisionObject* collisionObject, int collisionFilterMask);
         void addCollisionObject(btCollisionObject* collisionObject, int collisionFilterGroup, int collisionFilterMask);
+        void addRigidBody(btRigidBody* body, int group, int mask);
         void removeCollisionObject(btCollisionObject* collisionObject);
+        void prepareDynamics();
+        void stepDynamics(float dt);
         void updateSingleAabb(const std::shared_ptr<PtrHolder>& ptr, bool immediate = false);
         bool getLineOfSight(const std::shared_ptr<Actor>& actor1, const std::shared_ptr<Actor>& actor2);
         void debugDraw();
@@ -98,7 +104,7 @@ namespace MWPhysics
         float mDefaultPhysicsDt;
         float mPhysicsDt;
         float mTimeAccum;
-        btCollisionWorld* mCollisionWorld;
+        btDiscreteDynamicsWorld* mCollisionWorld;
         MWRender::DebugDrawer* mDebugDrawer;
         std::vector<LOSRequest> mLOSCache;
         std::set<std::weak_ptr<PtrHolder>, std::owner_less<std::weak_ptr<PtrHolder>>> mUpdateAabb;

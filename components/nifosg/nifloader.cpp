@@ -57,6 +57,7 @@
 #include <components/sceneutil/riggeometry.hpp>
 #include <components/sceneutil/skeleton.hpp>
 #include <components/sceneutil/texturetype.hpp>
+#include <components/settings/values.hpp>
 
 #include "fog.hpp"
 #include "matrixtransform.hpp"
@@ -696,6 +697,9 @@ namespace NifOsg
                 else if (e->mRecordType == Nif::RC_NiStringExtraData)
                 {
                     const Nif::NiStringExtraData* sd = static_cast<const Nif::NiStringExtraData*>(e.getPtr());
+
+                    if (Misc::StringUtils::ciFind(sd->mData, "verlet_") != std::string::npos)
+                        node->getOrCreateUserDataContainer()->addDescription(sd->mData);
 
                     constexpr std::string_view extraDataIdentifer = "omw:data";
 
@@ -1627,6 +1631,9 @@ namespace NifOsg
                 if (const Nif::NiAVObject* rootBone = skin->mRoot.getPtr())
                     rig->setRootBone(rootBone->mName);
 
+                if (Settings::StaticValues::isInitialized() && Settings::game().mJiggleSeamWelding)
+                    rig->applyJiggleSeamFeather(Settings::game().mJiggleSeamWeldThreshold);
+
                 drawable = rig;
             }
 
@@ -1790,6 +1797,9 @@ namespace NifOsg
                 rig->setInfluences(influences);
                 if (const Nif::NiAVObject* rootBone = skin->mRoot.getPtr())
                     rig->setRootBone(rootBone->mName);
+
+                if (Settings::StaticValues::isInitialized() && Settings::game().mJiggleSeamWelding)
+                    rig->applyJiggleSeamFeather(Settings::game().mJiggleSeamWeldThreshold);
 
                 drawable = rig;
             }

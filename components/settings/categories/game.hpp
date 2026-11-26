@@ -74,6 +74,34 @@ namespace Settings
         SettingValue<DetourNavigator::CollisionShapeType> mActorCollisionShapeType{ mIndex, "Game",
             "actor collision shape type" };
         SettingValue<bool> mPlayerMovementIgnoresAnimation{ mIndex, "Game", "player movement ignores animation" };
+        SettingValue<bool> mVerletEnabled{ mIndex, "Game", "verlet enabled" };
+        SettingValue<bool> mVerletWater{ mIndex, "Game", "verlet water" };
+        SettingValue<float> mVerletReactionSpeed{ mIndex, "Game", "verlet reaction speed",
+            makeClampSanitizerFloat(0.2f, 2.5f) };
+        SettingValue<float> mVerletRootBlend{ mIndex, "Game", "verlet root blend",
+            makeClampSanitizerFloat(0.f, 1.f) };
+        SettingValue<bool> mJiggleBoneDebug{ mIndex, "Game", "jiggle bone debug" };
+        SettingValue<bool> mJiggleAutoRig{ mIndex, "Game", "jiggle auto rig" };
+        SettingValue<bool> mJiggleAutoRigDebug{ mIndex, "Game", "jiggle auto rig debug" };
+        SettingValue<bool> mJiggleSeamWelding{ mIndex, "Game", "jiggle seam welding" };
+        SettingValue<float> mJiggleSeamWeldThreshold{ mIndex, "Game", "jiggle seam weld threshold",
+            makeClampSanitizerFloat(0.f, 20.f) };
+        // Damped-spring tuning for breast/butt jiggle-bone secondary motion.
+        SettingValue<float> mJiggleBoneStiffness{ mIndex, "Game", "jiggle bone stiffness",
+            makeClampSanitizerFloat(1.f, 1000.f) };
+        SettingValue<float> mJiggleBoneDamping{ mIndex, "Game", "jiggle bone damping",
+            makeClampSanitizerFloat(0.f, 100.f) };
+        SettingValue<float> mJiggleBoneMaxDisplacement{ mIndex, "Game", "jiggle bone max displacement",
+            makeClampSanitizerFloat(0.f, 50.f) };
+        SettingValue<float> mJiggleBoneIntensity{ mIndex, "Game", "jiggle bone intensity",
+            makeClampSanitizerFloat(0.f, 20.f) };
+        // Extra static Z (up/down) offset applied to the breast/butt jiggle bones' rest
+        // position on top of whatever bind pose their NIF already has - lets a rigged
+        // mesh's bulge placement be nudged live without re-rigging/re-exporting the NIF.
+        SettingValue<float> mJiggleBoneBreastZOffset{ mIndex, "Game", "jiggle bone breast z offset",
+            makeClampSanitizerFloat(-50.f, 50.f) };
+        SettingValue<float> mJiggleBoneButtZOffset{ mIndex, "Game", "jiggle bone butt z offset",
+            makeClampSanitizerFloat(-50.f, 50.f) };
     };
 }
 
