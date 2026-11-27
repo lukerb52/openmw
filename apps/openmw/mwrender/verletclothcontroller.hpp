@@ -3,90 +3,90 @@
 
 #include <components/sceneutil/nodecallback.hpp>
 
-#include <osg/MatrixTransform>
-#include <osg/observer_ptr>
+#include <osg/Matrix>
+#include <osg/Vec3f>
+#include <osg/ref_ptr>
 
 #include <functional>
 #include <optional>
 #include <vector>
 
+namespace osg
+{
+    class MatrixTransform;
+}
+
 namespace MWRender
 {
-    /// Hair and cloth only. Each controller simulates the chains under one parent bone.
-    class VerletClothController : public SceneUtil::NodeCallback<VerletClothController>
+    /// Hair / cloth chains simulated with the method of sunhawken/physics-verlet, made 3D.
+    ///
+    /// Each particle keeps its position and its previous position. Gravity is the only force. Every
+    /// step the distance constraints are applied several times: the first `pinCount` particles of a
+    /// chain are held at their animated position (constrain_distance_from_point with distance 0),
+    /// consecutive particles may not be further apart than at rest (rope.c), and neighbouring chains
+    /// may not be further apart than 1.1 x their rest distance (cloth.c) so a whole sheet of chains
+    /// moves together. Particles are pushed apart when they overlap (world_collide). The only
+    /// additions the 2D library does not have are immovable body capsules and a floor so the
+    /// cloth cannot pass through the actor, and water: particles below the actor's cell water level
+    /// lose most of their speed (drag) and rise slowly instead of falling (buoyancy), so hair and
+    /// cloth float while swimming.
+    class VerletClothController : public SceneUtil::NodeCallback<VerletClothController, osg::MatrixTransform*>
     {
     public:
-        struct Parameters
-        {
-            bool mEnabled = true;
-            bool mWater = true;
-            float mReactionSpeed = 1.f;
-            float mRootBlend = 0.6f;
-        };
+        /// `waterLevel` returns the water height of the actor's cell, or nothing when it has no water.
+        VerletClothController(std::vector<std::vector<osg::ref_ptr<osg::MatrixTransform>>> chains, int pinCount,
+            bool debug = false, std::function<std::optional<float>()> waterLevel = {});
 
-        struct Environment
-        {
-            std::function<Parameters()> mParameters;
-            std::function<std::optional<float>()> mWaterLevel;
-            std::function<std::optional<float>(const osg::Vec3f&)> mFloorLevel;
-        };
+        void operator()(osg::MatrixTransform* node, osg::NodeVisitor* nv);
 
-        /// Rescan the live actor skeleton after creation or equipment changes. Returns the number of
-        /// live groups. This does not inject bones; the supplied tree must already contain them.
-        /// Like the donor, this writes before child traversal: author the free bones without translation tracks.
-        static std::size_t attach(osg::Node& actorRoot, Environment environment = {});
-        /// Call before adding jiggle callbacks; use this to skip bones owned by Verlet.
-        static bool controlsBone(const osg::Node& bone);
-
-        void operator()(osg::Node* node, osg::NodeVisitor* visitor);
+        /// Whether this controller simulates `bone` (one of its chains' bones).
+        bool controls(const osg::Node* bone) const;
 
     private:
-        struct Particle
-        {
-            osg::observer_ptr<osg::MatrixTransform> mBone;
-            osg::Vec3f mAnimatedLocal;
-            osg::Vec3f mWrittenLocal;
-            osg::Vec3f mTarget;
-            osg::Vec3f mPosition;
-            osg::Vec3f mPrevious;
-            float mMaxDistance = 0.f;
-            bool mWritten = false;
-        };
-
         struct Chain
         {
-            std::vector<Particle> mParticles;
-            std::size_t mPinCount;
+            std::vector<osg::ref_ptr<osg::MatrixTransform>> mBones;
+            std::vector<osg::Matrix> mRestLocal;
+            std::vector<osg::Vec3f> mRest; // animated rest positions, world space
+            std::vector<osg::Vec3f> mPos;
+            std::vector<osg::Vec3f> mOld;
+            std::vector<float> mSegment; // rest distance between particle i-1 and i
         };
-
         struct Link
         {
             std::size_t mA, mB;
-            std::vector<float> mLengths;
+            std::vector<float> mRest; // per level
         };
-
         struct Capsule
         {
-            osg::observer_ptr<osg::MatrixTransform> mA, mB;
+            osg::ref_ptr<osg::MatrixTransform> mA, mB;
             float mRadius;
-            osg::Vec3f mStart, mEnd;
         };
 
-        explicit VerletClothController(std::vector<Chain> chains, Environment environment);
-        void restorePose();
-        void readPose(const osg::NodePath& path);
-        void reset();
-        void step(float dt, float rootBlend, std::optional<float> floor, std::optional<float> water);
-        void writePose(const osg::NodePath& path);
+        void initialize(osg::MatrixTransform* node);
+        void computeRest(Chain& chain) const;
+        void resetToRest();
+        void step(float dt);
+        void solveCollisions();
+        void writeBones();
 
         std::vector<Chain> mChains;
         std::vector<Link> mLinks;
         std::vector<Capsule> mCapsules;
-        Environment mEnvironment;
-        double mLastTime = -1.;
-        float mAccumulator = 0.f;
-        float mLastReaction = 1.f;
+        osg::ref_ptr<osg::Node> mGroundNode;
+        int mPinCount;
         bool mInitialized = false;
+        bool mDebug;
+        double mLastTime = -1.0;
+        float mAccumulator = 0.f;
+        float mLastReaction = 0.f;
+        float mGroundZ = 0.f;
+        bool mHasGround = false;
+        std::function<std::optional<float>()> mWaterLevel;
+        float mWaterZ = 0.f;
+        bool mHasWater = false;
+        bool mSubmerged = false;
+        std::vector<osg::Vec3f> mCapA, mCapB;
     };
 }
 

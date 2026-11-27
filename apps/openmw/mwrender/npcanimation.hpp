@@ -53,7 +53,6 @@ namespace MWRender
         const ESM::NPC* mNpc;
         VFS::Path::Normalized mHeadModel;
         VFS::Path::Normalized mHairModel;
-        VFS::Path::Normalized mJiggleRestSkeleton;
         ViewMode mViewMode;
         bool mShowWeapons;
         bool mShowCarriedLeft;

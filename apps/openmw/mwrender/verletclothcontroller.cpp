@@ -1,580 +1,437 @@
 #include "verletclothcontroller.hpp"
 
-#include <algorithm>
-#include <charconv>
-#include <cmath>
-#include <limits>
-#include <map>
-#include <set>
-#include <string_view>
-
-#include <osg/NodeVisitor>
-
+#include <components/debug/debuglog.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/nifosg/matrixtransform.hpp>
+#include <components/sceneutil/visitor.hpp>
+#include <components/settings/values.hpp>
+
+#include <osg/MatrixTransform>
+#include <osg/NodeVisitor>
+
+#include <algorithm>
+#include <cmath>
 
 namespace MWRender
 {
     namespace
     {
+        // physics-verlet runs at a fixed 60 Hz step; gravity is 9.8 m/s^2 in game units
+        // (the Siff character is about 131 units = 1.81 m, so 72.5 units per metre).
         constexpr float sStep = 1.f / 60.f;
         constexpr float sGravity = 9.81f * 72.5f;
-        constexpr float sRadius = 0.75f;
-        constexpr float sEpsilon = 1e-5f;
-        constexpr unsigned sMaxChainLength = 128;
+        constexpr int sIterations = 10;
+        constexpr float sChainMax = 1.f;    // rope.c: neighbours at most their rest distance apart
+        constexpr float sLateralMax = 1.1f; // cloth.c: neighbours at most 1.1 x their rest distance apart
+        constexpr float sParticleRadius = 0.75f;
+        constexpr float sTeleportDistance = 128.f;
+        constexpr float sMaxCatchUp = 0.25f;
+        // water: a submerged particle keeps this share of its velocity per step (drag) and is pushed up with
+        // this share of gravity (hair and cloth are a little lighter than water, so they rise slowly)
+        constexpr float sWaterDrag = 0.88f;
+        constexpr float sWaterLift = 0.12f;
+        constexpr float sWaterRootBlend = 0.15f; // share of the root blend left for submerged particles
+        // immovable body colliders (units): torso, thigh, calf radii plus a little padding
+        constexpr float sTorsoRadius = 12.f + 1.5f;
+        constexpr float sThighRadius = 7.2f + 1.5f;
+        constexpr float sCalfRadius = 5.f + 1.5f;
 
-        struct RootInfo
+        osg::Matrix parentWorldMatrixFor(osg::MatrixTransform* node)
         {
-            bool mEnabled = false;
-            int mCount = 0;
-            int mPins = 3;
-        };
-
-        std::string_view trim(std::string_view text)
-        {
-            const auto first = text.find_first_not_of(" \t\r\n");
-            if (first == std::string_view::npos)
-                return {};
-            return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+            osg::Matrix parentWorld;
+            osg::NodePathList paths = node->getParentalNodePaths();
+            if (!paths.empty() && paths[0].size() > 1)
+            {
+                osg::NodePath path = paths[0];
+                path.pop_back();
+                parentWorld = osg::computeLocalToWorld(path);
+            }
+            return parentWorld;
         }
 
-        void parseInt(std::string_view text, int& value)
+        void setNodeTranslation(osg::MatrixTransform* node, const osg::Matrix& matrix)
         {
-            if (text.empty())
-                return;
-            int parsed;
-            const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), parsed);
-            if (ec == std::errc{} && ptr == text.data() + text.size())
-                value = parsed;
-        }
-
-        RootInfo rootInfo(const osg::Node& node)
-        {
-            using Misc::StringUtils::ciEqual;
-            RootInfo info;
-            if (!node.getUserValue("verlet_cloth", info.mEnabled))
-                node.getUserValue("verlet_active", info.mEnabled);
-            node.getUserValue("verlet_count", info.mCount);
-            node.getUserValue("verlet_pin_count", info.mPins);
-            for (const auto& description : node.getDescriptions())
-            {
-                std::string_view remaining(description);
-                while (!remaining.empty())
-                {
-                    const auto end = remaining.find_first_of(";\n,\r");
-                    const auto token = trim(remaining.substr(0, end));
-                    const auto split = token.find_first_of("=:");
-                    if (ciEqual(token, "OPENMW_VERLET_CLOTH"))
-                        info.mEnabled = true;
-                    else if (split != std::string_view::npos)
-                    {
-                        const auto key = trim(token.substr(0, split));
-                        const auto value = trim(token.substr(split + 1));
-                        if (ciEqual(key, "verlet_count"))
-                            parseInt(value, info.mCount);
-                        else if (ciEqual(key, "verlet_pin_count"))
-                            parseInt(value, info.mPins);
-                        else if (ciEqual(key, "verlet_cloth") || ciEqual(key, "verlet_active"))
-                        {
-                            if (ciEqual(value, "true") || value == "1" || ciEqual(value, "yes") || ciEqual(value, "on"))
-                                info.mEnabled = true;
-                            else if (ciEqual(value, "false") || value == "0" || ciEqual(value, "no")
-                                || ciEqual(value, "off"))
-                                info.mEnabled = false;
-                        }
-                    }
-                    if (end == std::string_view::npos)
-                        break;
-                    remaining.remove_prefix(end + 1);
-                }
-            }
-            return info;
-        }
-
-        class BoneVisitor : public osg::NodeVisitor
-        {
-        public:
-            BoneVisitor()
-                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
-            {
-                setNodeMaskOverride(~0u);
-            }
-
-            void apply(osg::Transform& node) override
-            {
-                if (auto* bone = node.asMatrixTransform())
-                {
-                    mBones.try_emplace(Misc::StringUtils::lowerCase(bone->getName()), bone);
-                    if (mUnique.insert(bone).second)
-                        mOrder.push_back(bone);
-                }
-                traverse(node);
-            }
-
-            std::map<std::string, osg::MatrixTransform*, std::less<>> mBones;
-            std::vector<osg::MatrixTransform*> mOrder;
-            std::set<osg::MatrixTransform*> mUnique;
-        };
-
-        void setTranslation(osg::MatrixTransform& bone, const osg::Vec3f& translation)
-        {
-            if (auto* nif = dynamic_cast<NifOsg::MatrixTransform*>(&bone))
-                nif->setTranslation(translation);
+            if (auto* nifTransform = dynamic_cast<NifOsg::MatrixTransform*>(node))
+                nifTransform->setTranslation(matrix.getTrans());
             else
-            {
-                osg::Matrix matrix = bone.getMatrix();
-                matrix.setTrans(translation);
-                bone.setMatrix(matrix);
-            }
+                node->setMatrix(matrix);
         }
 
-        osg::Vec3f position(const osg::MatrixTransform& bone)
+        osg::Vec3f worldPosition(const osg::MatrixTransform* bone)
         {
-            const auto paths = bone.getParentalNodePaths();
-            return paths.empty() ? osg::Vec3f(bone.getMatrix().getTrans())
-                                 : osg::Vec3f(osg::computeLocalToWorld(paths.front()).getTrans());
-        }
-
-        void constrain(osg::Vec3f& a, osg::Vec3f& b, float limit, bool pinA, bool pinB)
-        {
-            if (pinA && pinB)
-                return;
-            const osg::Vec3f delta = b - a;
-            const float distance = delta.length();
-            if (distance > std::max(limit, sEpsilon))
-            {
-                const auto pull = delta * ((distance - limit) / (distance * (pinA || pinB ? 1.f : 2.f)));
-                if (!pinA)
-                    a += pull;
-                if (!pinB)
-                    b -= pull;
-            }
+            const osg::NodePathList paths = bone->getParentalNodePaths();
+            if (paths.empty())
+                return osg::Vec3f();
+            const osg::Vec3d p = osg::computeLocalToWorld(paths[0]).getTrans();
+            return osg::Vec3f(static_cast<float>(p.x()), static_cast<float>(p.y()), static_cast<float>(p.z()));
         }
     }
 
-    std::size_t VerletClothController::attach(osg::Node& actorRoot, Environment environment)
+    VerletClothController::VerletClothController(std::vector<std::vector<osg::ref_ptr<osg::MatrixTransform>>> chains,
+        int pinCount, bool debug, std::function<std::optional<float>()> waterLevel)
+        : mWaterLevel(std::move(waterLevel))
+        , mPinCount(std::max(1, pinCount))
+        , mDebug(debug)
     {
-        BoneVisitor visitor;
-        actorRoot.accept(visitor);
-        std::map<osg::Group*, std::vector<Chain>> groups;
-        std::set<osg::MatrixTransform*> claimed;
-        for (auto* root : visitor.mOrder)
+        for (auto& bones : chains)
         {
-            const auto info = rootInfo(*root);
-            if (!info.mEnabled || info.mCount < 2 || info.mCount > static_cast<int>(sMaxChainLength)
-                || root->getNumParents() != 1)
-                continue;
-
-            const auto& name = root->getName();
-            const auto prefixLength = name.find_last_not_of("0123456789") + 1;
-            const auto width = name.size() - prefixLength;
-            if (width == 0)
-                continue;
-            int start = -1;
-            parseInt(std::string_view(name).substr(prefixLength), start);
-            if (start < 0 || start > std::numeric_limits<int>::max() - info.mCount)
-                continue;
-
             Chain chain;
-            chain.mPinCount = std::clamp(info.mPins, 1, info.mCount);
-            auto* parent = root->getParent(0);
-            const auto prefix = Misc::StringUtils::lowerCase(name.substr(0, prefixLength));
-            for (int i = 0; i < info.mCount; ++i)
-            {
-                auto* bone = root;
-                if (i != 0)
-                {
-                    const auto number = std::to_string(start + i);
-                    const auto boneName
-                        = prefix + std::string(width > number.size() ? width - number.size() : 0, '0') + number;
-                    bone = nullptr;
-                    for (unsigned child = 0; child < parent->getNumChildren(); ++child)
-                    {
-                        auto* candidate = parent->getChild(child)->asTransform();
-                        auto* matrix = candidate ? candidate->asMatrixTransform() : nullptr;
-                        if (matrix && Misc::StringUtils::ciEqual(matrix->getName(), boneName))
-                        {
-                            bone = matrix;
-                            break;
-                        }
-                    }
-                }
-                // The donor writes the bones in parent-to-child order; reject ambiguous/branched chains.
-                if (!bone || bone->getReferenceFrame() != osg::Transform::RELATIVE_RF || bone->getNumParents() != 1
-                    || bone->getParent(0) != parent || claimed.contains(bone))
-                    break;
-                Particle particle;
-                particle.mBone = bone;
-                chain.mParticles.push_back(particle);
-                parent = bone;
-            }
-            if (chain.mParticles.size() != static_cast<std::size_t>(info.mCount))
-                continue;
-            for (const auto& particle : chain.mParticles)
-                claimed.insert(particle.mBone.get());
-            groups[root->getParent(0)].push_back(std::move(chain));
+            chain.mBones = std::move(bones);
+            mChains.push_back(std::move(chain));
         }
-
-        // Also visit former hosts with no chains left (e.g. when a cape was removed).
-        class HostVisitor : public osg::NodeVisitor
-        {
-        public:
-            HostVisitor()
-                : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN)
-            {
-                setNodeMaskOverride(~0u);
-            }
-            void apply(osg::Node& node) override
-            {
-                for (auto* callback = node.getUpdateCallback(); callback; callback = callback->getNestedCallback())
-                    if (auto* controller = dynamic_cast<VerletClothController*>(callback))
-                    {
-                        mHosts.emplace_back(&node, controller);
-                        break;
-                    }
-                traverse(node);
-            }
-            std::vector<std::pair<osg::Node*, osg::ref_ptr<VerletClothController>>> mHosts;
-        } hosts;
-        actorRoot.accept(hosts);
-        const auto result = groups.size();
-        for (auto& [host, controller] : hosts.mHosts)
-        {
-            const auto found = groups.find(host->asGroup());
-            if (found != groups.end()
-                && std::equal(found->second.begin(), found->second.end(), controller->mChains.begin(),
-                    controller->mChains.end(), [](const Chain& a, const Chain& b) {
-                        return a.mPinCount == b.mPinCount
-                            && std::equal(a.mParticles.begin(), a.mParticles.end(), b.mParticles.begin(),
-                                b.mParticles.end(),
-                                [](const Particle& p, const Particle& q) { return p.mBone.get() == q.mBone.get(); });
-                    }))
-            {
-                controller->mEnvironment = environment;
-                groups.erase(found);
-                continue;
-            }
-            controller->restorePose();
-            host->removeUpdateCallback(controller);
-        }
-
-        const auto addCapsules
-            = [&](VerletClothController& controller, std::initializer_list<std::string_view> names, float radius) {
-                  osg::MatrixTransform* previous = nullptr;
-                  for (const auto name : names)
-                  {
-                      const auto found = visitor.mBones.find(name);
-                      if (found == visitor.mBones.end())
-                          continue;
-                      if (previous)
-                          controller.mCapsules.push_back({ previous, found->second, radius, {}, {} });
-                      previous = found->second;
-                  }
-              };
-        for (auto& [host, chains] : groups)
-        {
-            osg::ref_ptr<VerletClothController> controller(new VerletClothController(std::move(chains), environment));
-            addCapsules(
-                *controller, { "bip01 pelvis", "bip01 spine", "bip01 spine1", "bip01 spine2", "bip01 neck" }, 13.5f);
-            for (const std::string side : { "bip01 l ", "bip01 r " })
-            {
-                addCapsules(*controller, { side + "thigh", side + "calf" }, 8.7f);
-                addCapsules(*controller, { side + "calf", side + "foot" }, 6.5f);
-            }
-            host->addUpdateCallback(controller);
-        }
-        return result;
     }
 
-    bool VerletClothController::controlsBone(const osg::Node& bone)
+    bool VerletClothController::controls(const osg::Node* bone) const
     {
-        for (const auto* ancestor = &bone; ancestor;
-            ancestor = ancestor->getNumParents() == 1 ? ancestor->getParent(0) : nullptr)
-            for (auto* callback = ancestor->getUpdateCallback(); callback; callback = callback->getNestedCallback())
-                if (const auto* controller = dynamic_cast<const VerletClothController*>(callback))
-                    for (const auto& chain : controller->mChains)
-                        for (const auto& particle : chain.mParticles)
-                            if (particle.mBone.get() == &bone)
-                                return true;
+        for (const Chain& chain : mChains)
+            for (const auto& b : chain.mBones)
+                if (b.get() == bone)
+                    return true;
         return false;
     }
 
-    VerletClothController::VerletClothController(std::vector<Chain> chains, Environment environment)
-        : mChains(std::move(chains))
-        , mEnvironment(std::move(environment))
+    void VerletClothController::computeRest(Chain& chain) const
     {
-    }
-
-    void VerletClothController::restorePose()
-    {
-        for (auto& chain : mChains)
-            for (auto& particle : chain.mParticles)
-            {
-                if (auto* bone = particle.mBone.get();
-                    bone && particle.mWritten && osg::Vec3f(bone->getMatrix().getTrans()) == particle.mWrittenLocal)
-                    setTranslation(*bone, particle.mAnimatedLocal);
-                particle.mWritten = false;
-            }
-    }
-
-    void VerletClothController::readPose(const osg::NodePath& path)
-    {
-        const auto parent = osg::computeLocalToWorld(path);
-        for (auto& chain : mChains)
+        chain.mRest.resize(chain.mBones.size());
+        osg::Matrix parentWorld = parentWorldMatrixFor(chain.mBones.front().get());
+        for (std::size_t i = 0; i < chain.mBones.size(); ++i)
         {
-            auto matrix = parent;
-            for (auto& particle : chain.mParticles)
-            {
-                const auto& local = particle.mBone->getMatrix();
-                particle.mAnimatedLocal = local.getTrans();
-                matrix = local * matrix;
-                particle.mTarget = matrix.getTrans();
-            }
+            chain.mRest[i] = chain.mRestLocal[i].getTrans() * parentWorld;
+            parentWorld = chain.mRestLocal[i] * parentWorld;
         }
-        for (auto& capsule : mCapsules)
-            if (capsule.mA.valid() && capsule.mB.valid())
-            {
-                capsule.mStart = position(*capsule.mA);
-                capsule.mEnd = position(*capsule.mB);
-            }
     }
 
-    void VerletClothController::reset()
+    void VerletClothController::initialize(osg::MatrixTransform* node)
     {
-        mAccumulator = 0.f;
-        for (auto& chain : mChains)
+        mInitialized = true;
+        for (Chain& chain : mChains)
         {
-            auto& particles = chain.mParticles;
-            for (std::size_t i = 0; i < particles.size(); ++i)
-            {
-                auto& p = particles[i];
-                p.mPosition = p.mPrevious = p.mTarget;
-                if (i != 0)
-                    p.mMaxDistance = (p.mTarget - particles[i - 1].mTarget).length();
-            }
+            chain.mRestLocal.clear();
+            for (const auto& bone : chain.mBones)
+                chain.mRestLocal.push_back(bone->getMatrix());
+            computeRest(chain);
+            chain.mSegment.assign(chain.mBones.size(), 0.f);
+            for (std::size_t i = 1; i < chain.mBones.size(); ++i)
+                chain.mSegment[i] = (chain.mRest[i] - chain.mRest[i - 1]).length();
         }
 
-        // Like the donor, link each chain to its two nearest siblings (once per reset).
-        mLinks.clear();
-        std::set<std::pair<std::size_t, std::size_t>> pairs;
-        const auto probe
-            = [](const Chain& c) { return c.mParticles[std::min(c.mPinCount, c.mParticles.size() - 1)].mTarget; };
+        // cloth.c: link every chain to its two nearest neighbours (measured a few bones below the root)
+        auto probe = [&](const Chain& c) { return c.mRest[std::min<std::size_t>(mPinCount, c.mRest.size() - 1)]; };
+        std::vector<std::pair<std::size_t, std::size_t>> pairs;
         for (std::size_t a = 0; a < mChains.size(); ++a)
         {
-            std::vector<std::pair<float, std::size_t>> neighbors;
+            std::vector<std::pair<float, std::size_t>> near;
             for (std::size_t b = 0; b < mChains.size(); ++b)
                 if (a != b)
-                    neighbors.emplace_back((probe(mChains[a]) - probe(mChains[b])).length2(), b);
-            std::sort(neighbors.begin(), neighbors.end());
-            for (std::size_t i = 0; i < std::min<std::size_t>(2, neighbors.size()); ++i)
-                pairs.emplace(std::min(a, neighbors[i].second), std::max(a, neighbors[i].second));
+                    near.emplace_back((probe(mChains[a]) - probe(mChains[b])).length(), b);
+            std::sort(near.begin(), near.end());
+            for (std::size_t k = 0; k < near.size() && k < 2; ++k)
+            {
+                const auto pair = std::make_pair(std::min(a, near[k].second), std::max(a, near[k].second));
+                if (std::find(pairs.begin(), pairs.end(), pair) == pairs.end())
+                    pairs.push_back(pair);
+            }
         }
-        for (auto [a, b] : pairs)
+        for (const auto& [a, b] : pairs)
         {
             Link link{ a, b, {} };
-            const auto& left = mChains[a].mParticles;
-            const auto& right = mChains[b].mParticles;
-            for (std::size_t i = 0; i < std::min(left.size(), right.size()); ++i)
-                link.mLengths.push_back(1.1f * (right[i].mTarget - left[i].mTarget).length());
+            const std::size_t levels = std::min(mChains[a].mRest.size(), mChains[b].mRest.size());
+            for (std::size_t l = 0; l < levels; ++l)
+                link.mRest.push_back((mChains[a].mRest[l] - mChains[b].mRest[l]).length());
             mLinks.push_back(std::move(link));
         }
-    }
 
-    void VerletClothController::step(float dt, float rootBlend, std::optional<float> floor, std::optional<float> water)
-    {
-        for (auto& chain : mChains)
-            for (std::size_t i = chain.mPinCount; i < chain.mParticles.size(); ++i)
+        // body colliders from this actor's own skeleton, and the actor's floor
+        osg::NodePathList paths = node->getParentalNodePaths();
+        if (!paths.empty() && !paths[0].empty())
+        {
+            osg::Node* actorRoot = paths[0].front();
+            for (auto it = paths[0].rbegin(); it != paths[0].rend(); ++it)
             {
-                auto& p = chain.mParticles[i];
-                const bool submerged = water && p.mPosition.z() < *water;
-                const auto velocity = (p.mPosition - p.mPrevious) * (submerged ? 0.88f : 1.f);
-                p.mPrevious = p.mPosition;
-                p.mPosition += velocity + osg::Vec3f(0.f, 0.f, (submerged ? 0.12f : -1.f) * sGravity * dt * dt);
-                if (submerged && p.mPosition.z() > *water - 0.5f)
-                    p.mPosition.z() = std::max(p.mPrevious.z(), *water - 0.5f);
-            }
-
-        const auto collideWorld = [&](osg::Vec3f& p) {
-            for (const auto& capsule : mCapsules)
-            {
-                if (!capsule.mA.valid() || !capsule.mB.valid())
-                    continue;
-                const auto axis = capsule.mEnd - capsule.mStart;
-                const auto length2 = axis.length2();
-                const float t
-                    = length2 > sEpsilon ? std::clamp(((p - capsule.mStart) * axis) / length2, 0.f, 1.f) : 0.f;
-                const auto closest = capsule.mStart + axis * t;
-                auto delta = p - closest;
-                const float length = delta.normalize();
-                const float limit = capsule.mRadius + sRadius;
-                if (length < limit)
+                if (*it && Misc::StringUtils::ciEqual((*it)->getName(), "Bip01"))
                 {
-                    if (length < sEpsilon)
-                    {
-                        delta = axis ^ osg::Vec3f(0.f, 0.f, 1.f);
-                        if (delta.normalize() < sEpsilon)
-                            delta.set(1.f, 0.f, 0.f);
-                    }
-                    p = closest + delta * limit;
+                    actorRoot = *it;
+                    if (std::next(it) != paths[0].rend())
+                        mGroundNode = *std::next(it);
+                    break;
                 }
             }
-            if (floor)
-                p.z() = std::max(p.z(), *floor + sRadius);
-        };
-
-        for (int iteration = 0; iteration < 10; ++iteration)
-        {
-            for (std::size_t a = 0; a < mChains.size(); ++a)
-            {
-                auto& left = mChains[a];
-                for (std::size_t i = 0; i < left.mParticles.size(); ++i)
+            SceneUtil::NodeMap map;
+            SceneUtil::NodeMapVisitor visitor(map);
+            actorRoot->accept(visitor);
+            auto find = [&](const std::string& name) -> osg::MatrixTransform* {
+                auto it = map.find(name);
+                return it != map.end() ? it->second.get() : nullptr;
+            };
+            auto addChain = [&](std::initializer_list<const char*> names, float radius) {
+                osg::MatrixTransform* previous = nullptr;
+                for (const char* name : names)
                 {
-                    auto& p = left.mParticles[i].mPosition;
-                    const bool pinP = i < left.mPinCount;
-                    for (std::size_t b = a; b < mChains.size(); ++b)
+                    osg::MatrixTransform* bone = find(name);
+                    if (!bone)
+                        continue;
+                    if (previous)
+                        mCapsules.push_back({ previous, bone, radius });
+                    previous = bone;
+                }
+            };
+            addChain({ "Bip01 Pelvis", "Bip01 Spine", "Bip01 Spine1", "Bip01 Spine2", "Bip01 Neck" }, sTorsoRadius);
+            for (const char* side : { "L", "R" })
+            {
+                const std::string s = std::string("Bip01 ") + side;
+                osg::MatrixTransform* thigh = find(s + " Thigh");
+                osg::MatrixTransform* calf = find(s + " Calf");
+                osg::MatrixTransform* foot = find(s + " Foot");
+                if (thigh && calf)
+                    mCapsules.push_back({ thigh, calf, sThighRadius });
+                if (calf && foot)
+                    mCapsules.push_back({ calf, foot, sCalfRadius });
+            }
+        }
+        resetToRest();
+    }
+
+    void VerletClothController::resetToRest()
+    {
+        for (Chain& chain : mChains)
+        {
+            chain.mPos = chain.mRest;
+            chain.mOld = chain.mRest;
+        }
+        mAccumulator = 0.f;
+    }
+
+    void VerletClothController::solveCollisions()
+    {
+        const int pin = mPinCount;
+        // world_collide: overlapping particles are moved apart, half each
+        for (std::size_t ca = 0; ca < mChains.size(); ++ca)
+            for (std::size_t i = pin; i < mChains[ca].mPos.size(); ++i)
+                for (std::size_t cb = ca; cb < mChains.size(); ++cb)
+                    for (std::size_t j = (cb == ca ? i + 2 : pin); j < mChains[cb].mPos.size(); ++j)
                     {
-                        auto& right = mChains[b];
-                        for (std::size_t j = b == a ? i + 1 : 0; j < right.mParticles.size(); ++j)
+                        osg::Vec3f& p = mChains[ca].mPos[i];
+                        osg::Vec3f& q = mChains[cb].mPos[j];
+                        osg::Vec3f d = p - q;
+                        const float dist = d.length();
+                        const float min = 2.f * sParticleRadius;
+                        if (dist < min && dist > 1e-6f)
                         {
-                            auto& q = right.mParticles[j].mPosition;
-                            const bool pinQ = j < right.mPinCount;
-                            if (pinP && pinQ)
-                                continue;
-                            auto direction = q - p;
-                            const float distance2 = direction.length2();
-                            if (distance2 >= 4.f * sRadius * sRadius)
-                                continue;
-                            const float distance = direction.normalize();
-                            if (distance < sEpsilon)
-                                direction.set(1.f, 0.f, 0.f);
-                            const auto push = direction * ((2.f * sRadius - distance) / (pinP || pinQ ? 1.f : 2.f));
-                            if (!pinP)
-                                p -= push;
-                            if (!pinQ)
-                                q += push;
+                            const osg::Vec3f adjust = d * ((min - dist) * 0.5f / dist);
+                            p += adjust;
+                            q -= adjust;
                         }
                     }
-                    if (!pinP)
-                        collideWorld(p);
-                }
-                for (std::size_t i = 0; i < left.mPinCount; ++i)
-                    left.mParticles[i].mPosition = left.mParticles[i].mTarget;
-                for (std::size_t i = left.mPinCount; i < left.mParticles.size(); ++i)
+        // immovable body capsules and the floor
+        for (Chain& chain : mChains)
+            for (std::size_t i = pin; i < chain.mPos.size(); ++i)
+            {
+                osg::Vec3f& p = chain.mPos[i];
+                for (std::size_t c = 0; c < mCapsules.size(); ++c)
                 {
-                    auto& parent = left.mParticles[i - 1];
-                    auto& child = left.mParticles[i];
-                    constrain(parent.mPosition, child.mPosition, child.mMaxDistance, i == left.mPinCount, false);
+                    const osg::Vec3f a = mCapA[c], b = mCapB[c];
+                    const osg::Vec3f ab = b - a;
+                    const float len2 = ab.length2();
+                    const float t = len2 > 1e-6f ? std::clamp(((p - a) * ab) / len2, 0.f, 1.f) : 0.f;
+                    const osg::Vec3f q = p - (a + ab * t);
+                    const float dist = q.length();
+                    if (dist < mCapsules[c].mRadius && dist > 1e-6f)
+                        p += q * ((mCapsules[c].mRadius - dist) / dist);
+                }
+                if (mHasGround && p.z() < mGroundZ + 0.8f)
+                {
+                    p.z() = mGroundZ + 0.8f;
+                    chain.mOld[i].z() = std::min(chain.mOld[i].z(), p.z());
                 }
             }
-            for (const auto& link : mLinks)
+    }
+
+    void VerletClothController::step(float dt)
+    {
+        const int pin = mPinCount;
+        // world_update_positions + world_apply_gravity
+        for (Chain& chain : mChains)
+            for (std::size_t i = pin; i < chain.mPos.size(); ++i)
             {
-                auto& a = mChains[link.mA];
-                auto& b = mChains[link.mB];
-                for (std::size_t i = 0; i < link.mLengths.size(); ++i)
-                    constrain(a.mParticles[i].mPosition, b.mParticles[i].mPosition, link.mLengths[i], i < a.mPinCount,
-                        i < b.mPinCount);
+                osg::Vec3f velocity = chain.mPos[i] - chain.mOld[i];
+                float gravity = -sGravity;
+                if (mHasWater && chain.mPos[i].z() < mWaterZ)
+                {
+                    velocity *= sWaterDrag;
+                    gravity = sGravity * sWaterLift;
+                }
+                chain.mOld[i] = chain.mPos[i];
+                chain.mPos[i] += velocity + osg::Vec3f(0.f, 0.f, gravity) * (dt * dt);
+                // floating hair stays under the surface instead of popping out of it
+                if (mHasWater && chain.mOld[i].z() < mWaterZ && chain.mPos[i].z() > mWaterZ - 0.5f)
+                    chain.mPos[i].z() = std::max(chain.mOld[i].z(), mWaterZ - 0.5f);
+            }
+
+        for (int it = 0; it < sIterations; ++it)
+        {
+            solveCollisions();
+            for (Chain& chain : mChains)
+            {
+                // constrain_distance_from_point(maxd = 0): pinned particles sit on their animated position
+                for (int i = 0; i < pin && i < static_cast<int>(chain.mPos.size()); ++i)
+                    chain.mPos[i] = chain.mRest[i];
+                // constrain_distance_between_objects(i, i + 1, rest)
+                for (std::size_t i = pin; i < chain.mPos.size(); ++i)
+                {
+                    osg::Vec3f d = chain.mPos[i] - chain.mPos[i - 1];
+                    const float dist = d.length();
+                    const float maxd = chain.mSegment[i] * sChainMax;
+                    if (dist > maxd && dist > 1e-6f)
+                    {
+                        const osg::Vec3f adjust = d * ((dist - maxd) * 0.5f / dist);
+                        chain.mPos[i] -= adjust;
+                        chain.mPos[i - 1] += adjust;
+                    }
+                }
+            }
+            for (const Link& link : mLinks)
+            {
+                Chain& a = mChains[link.mA];
+                Chain& b = mChains[link.mB];
+                for (std::size_t l = pin; l < link.mRest.size(); ++l)
+                {
+                    osg::Vec3f d = a.mPos[l] - b.mPos[l];
+                    const float dist = d.length();
+                    const float maxd = link.mRest[l] * sLateralMax;
+                    if (dist > maxd && dist > 1e-6f)
+                    {
+                        const osg::Vec3f adjust = d * ((dist - maxd) * 0.5f / dist);
+                        a.mPos[l] -= adjust;
+                        b.mPos[l] += adjust;
+                    }
+                }
             }
         }
 
-        for (auto& chain : mChains)
-        {
-            const auto free = chain.mParticles.size() - chain.mPinCount;
-            const auto span = free > 0 ? std::min<std::size_t>(8, free - 1) : 0;
-            for (std::size_t i = 0; i < span; ++i)
+        // Root blend: the first free bones are pulled toward their animated position, strongest right under
+        // the pinned roots and fading out smoothly (quintic) along the chain, so the start of the physics
+        // is not visible. Current and previous positions move together, so it adds no velocity.
+        const float blend = std::clamp(Settings::game().mVerletRootBlend.get(), 0.f, 1.f);
+        if (blend > 0.f)
+            for (Chain& chain : mChains)
             {
-                auto& p = chain.mParticles[chain.mPinCount + i];
-                const float t = static_cast<float>(i + 1) / static_cast<float>(span + 1);
-                const float smooth = t * t * t * (t * (t * 6.f - 15.f) + 10.f);
-                const float strength = rootBlend * (1.f - smooth) * (water && p.mPosition.z() < *water ? 0.15f : 1.f);
-                const auto delta = (p.mTarget - p.mPosition) * strength;
-                p.mPosition += delta;
-                p.mPrevious += delta;
+                const int freeCount = static_cast<int>(chain.mPos.size()) - pin;
+                const int span = std::min(8, freeCount - 1);
+                for (int k = 0; k < span; ++k)
+                {
+                    const float t = static_cast<float>(k + 1) / static_cast<float>(span + 1);
+                    const float smooth = t * t * t * (t * (t * 6.f - 15.f) + 10.f);
+                    // under water the pull toward the animated shape is weak, so the whole free length floats
+                    const bool submerged = mHasWater && chain.mPos[pin + k].z() < mWaterZ;
+                    const float strength = blend * (1.f - smooth) * (submerged ? sWaterRootBlend : 1.f);
+                    const osg::Vec3f delta = (chain.mRest[pin + k] - chain.mPos[pin + k]) * strength;
+                    chain.mPos[pin + k] += delta;
+                    chain.mOld[pin + k] += delta;
+                }
             }
-            for (std::size_t i = chain.mPinCount; i < chain.mParticles.size(); ++i)
-                collideWorld(chain.mParticles[i].mPosition);
+    }
+
+    void VerletClothController::writeBones()
+    {
+        for (Chain& chain : mChains)
+        {
+            osg::Matrix parentWorld = parentWorldMatrixFor(chain.mBones.front().get());
+            for (std::size_t i = 0; i < chain.mBones.size(); ++i)
+            {
+                osg::Matrix local = chain.mRestLocal[i];
+                local.setTrans(chain.mPos[i] * osg::Matrix::inverse(parentWorld));
+                setNodeTranslation(chain.mBones[i].get(), local);
+                parentWorld = local * parentWorld;
+            }
         }
     }
 
-    void VerletClothController::writePose(const osg::NodePath& path)
+    void VerletClothController::operator()(osg::MatrixTransform* node, osg::NodeVisitor* nv)
     {
-        const auto parent = osg::computeLocalToWorld(path);
-        for (auto& chain : mChains)
+        const double time = nv->getFrameStamp() ? nv->getFrameStamp()->getSimulationTime() : 0.0;
+        if (!mInitialized)
         {
-            auto matrix = parent;
-            for (std::size_t i = 0; i < chain.mParticles.size(); ++i)
-            {
-                auto& particle = chain.mParticles[i];
-                if (i >= chain.mPinCount)
-                {
-                    osg::Matrix inverse;
-                    if (!inverse.invert(matrix))
-                        break;
-                    particle.mWrittenLocal = particle.mPosition * inverse;
-                    setTranslation(*particle.mBone, particle.mWrittenLocal);
-                    particle.mWritten = true;
-                }
-                matrix = particle.mBone->getMatrix() * matrix;
-            }
-        }
-    }
-
-    void VerletClothController::operator()(osg::Node* node, osg::NodeVisitor* visitor)
-    {
-        restorePose();
-        const auto parameters = mEnvironment.mParameters ? mEnvironment.mParameters() : Parameters{};
-        const auto* stamp = visitor->getFrameStamp();
-        const bool complete = std::all_of(mChains.begin(), mChains.end(), [](const Chain& chain) {
-            return std::all_of(
-                chain.mParticles.begin(), chain.mParticles.end(), [](const Particle& p) { return p.mBone.valid(); });
-        });
-        if (!parameters.mEnabled || !stamp || !complete)
-        {
-            mInitialized = false;
-            traverse(node, visitor);
+            initialize(node);
+            mLastTime = time;
+            traverse(node, nv);
             return;
         }
 
-        const auto& path = visitor->getNodePath();
-        readPose(path);
-        const double time = stamp->getSimulationTime();
-        const double elapsed = time - mLastTime;
+        // animated positions of every chain for this frame
+        const osg::Vec3f previousRoot = mChains.front().mRest.front();
+        for (Chain& chain : mChains)
+            computeRest(chain);
+        const double dt = time - mLastTime;
         mLastTime = time;
-        const bool teleported = std::any_of(mChains.begin(), mChains.end(), [](const Chain& c) {
-            const auto& root = c.mParticles.front();
-            return (root.mTarget - root.mPosition).length2() > 128.f * 128.f;
-        });
-        if (!mInitialized || teleported || elapsed < 0. || elapsed > 0.25)
+        if (dt <= 0.0)
         {
-            reset();
-            mInitialized = true;
-            traverse(node, visitor);
+            traverse(node, nv);
             return;
         }
-        const float reaction
-            = std::isfinite(parameters.mReactionSpeed) ? std::clamp(parameters.mReactionSpeed, 0.2f, 2.5f) : 1.f;
-        if (reaction != mLastReaction)
-            for (auto& chain : mChains)
-                for (auto& p : chain.mParticles)
-                    p.mPrevious = p.mPosition - (p.mPosition - p.mPrevious) * (reaction / mLastReaction);
-        mLastReaction = reaction;
-        for (auto& chain : mChains)
-            for (std::size_t i = 0; i < chain.mPinCount; ++i)
-                chain.mParticles[i].mPosition = chain.mParticles[i].mTarget;
-
-        mAccumulator = std::min(mAccumulator + static_cast<float>(elapsed), 4.f * sStep);
-        if (mAccumulator >= sStep)
+        if (!Settings::game().mVerletEnabled || dt > sMaxCatchUp
+            || (mChains.front().mRest.front() - previousRoot).length() > sTeleportDistance)
         {
-            const float blend
-                = std::isfinite(parameters.mRootBlend) ? std::clamp(parameters.mRootBlend, 0.f, 1.f) : 0.6f;
-            const auto water
-                = parameters.mWater && mEnvironment.mWaterLevel ? mEnvironment.mWaterLevel() : std::nullopt;
-            const auto floor = mEnvironment.mFloorLevel
-                ? mEnvironment.mFloorLevel(mChains.front().mParticles.front().mTarget)
-                : std::nullopt;
-            for (; mAccumulator >= sStep; mAccumulator -= sStep)
-                step(sStep * reaction, blend, floor, water);
+            resetToRest();
+            writeBones();
+            traverse(node, nv);
+            return;
         }
-        writePose(path);
-        traverse(node, visitor);
+
+        mCapA.resize(mCapsules.size());
+        mCapB.resize(mCapsules.size());
+        for (std::size_t c = 0; c < mCapsules.size(); ++c)
+        {
+            mCapA[c] = worldPosition(mCapsules[c].mA.get());
+            mCapB[c] = worldPosition(mCapsules[c].mB.get());
+        }
+        const bool wasSubmerged = mSubmerged;
+        mHasWater = false;
+        mSubmerged = false;
+        if (mWaterLevel && Settings::game().mVerletWater)
+            if (const std::optional<float> level = mWaterLevel())
+            {
+                mHasWater = true;
+                mWaterZ = *level;
+                for (const Chain& chain : mChains)
+                    if (!chain.mPos.empty() && chain.mPos.back().z() < mWaterZ)
+                        mSubmerged = true;
+            }
+        if (mDebug && mSubmerged != wasSubmerged)
+            Log(Debug::Info) << "Verlet cloth: " << (mSubmerged ? "under water" : "out of the water") << " (level "
+                             << mWaterZ << ", " << mChains.size() << " chains)";
+        mHasGround = mGroundNode != nullptr;
+        if (mHasGround)
+        {
+            const osg::NodePathList paths = mGroundNode->getParentalNodePaths();
+            if (!paths.empty())
+                mGroundZ = static_cast<float>(osg::computeLocalToWorld(paths[0]).getTrans().z());
+            else
+                mHasGround = false;
+        }
+
+        // Reaction speed scales the simulation clock of each step. When it changes, the stored velocity
+        // (position - previous position) is rescaled so the cloth does not jump.
+        const float reaction = std::clamp(Settings::game().mVerletReactionSpeed.get(), 0.2f, 2.5f);
+        if (mLastReaction > 0.f && reaction != mLastReaction)
+        {
+            const float ratio = reaction / mLastReaction;
+            for (Chain& chain : mChains)
+                for (std::size_t i = mPinCount; i < chain.mPos.size(); ++i)
+                    chain.mOld[i] = chain.mPos[i] - (chain.mPos[i] - chain.mOld[i]) * ratio;
+        }
+        mLastReaction = reaction;
+
+        mAccumulator += static_cast<float>(dt);
+        int steps = 0;
+        while (mAccumulator >= sStep && steps < 4)
+        {
+            step(sStep * reaction);
+            mAccumulator -= sStep;
+            ++steps;
+        }
+        if (steps == 4)
+            mAccumulator = 0.f;
+        writeBones();
+        traverse(node, nv);
     }
 }

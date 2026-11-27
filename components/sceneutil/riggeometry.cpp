@@ -1,8 +1,11 @@
 #include "riggeometry.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <string_view>
 #include <unordered_map>
 
 #include <osg/MatrixTransform>
@@ -103,6 +106,174 @@ namespace SceneUtil
         return mSourceGeometry;
     }
 
+    std::vector<std::string> RigGeometry::getInfluenceBoneNames() const
+    {
+        std::vector<std::string> names;
+        if (mData)
+        {
+            names.reserve(mData->mBones.size());
+            for (const BoneInfo& info : mData->mBones)
+                names.push_back(info.mName);
+        }
+        return names;
+    }
+
+    std::vector<RigGeometry::BoneInfo> RigGeometry::getBoneInfoList() const
+    {
+        if (mData)
+            return mData->mBones;
+        return {};
+    }
+
+    std::vector<RigGeometry::BoneWeights> RigGeometry::getPerVertexInfluences(std::size_t vertexCount) const
+    {
+        std::vector<BoneWeights> perVertex(vertexCount);
+        if (mData)
+        {
+            for (const auto& influence : mData->mInfluences)
+            {
+                for (unsigned short vertex : influence.second)
+                {
+                    if (vertex < vertexCount)
+                        perVertex[vertex] = influence.first;
+                }
+            }
+        }
+        return perVertex;
+    }
+
+    void RigGeometry::reinitialize()
+    {
+        mSkeleton = nullptr;
+        mNodes.clear();
+        mSkinToSkelMatrix = nullptr;
+        mLastFrameNumber = 0;
+        mBoundsFirstFrame = true;
+    }
+
+    void RigGeometry::applyJiggleSeamFeather(float distance)
+    {
+        if (distance <= 0.f || !mData || !mSourceGeometry)
+            return;
+
+        static const std::array<std::string_view, 4> jiggleBones
+            = { "bip01 l breast", "bip01 r breast", "bip01 l butt", "bip01 r butt" };
+
+        std::vector<bool> isJiggle(mData->mBones.size(), false);
+        bool anyJiggle = false;
+        for (std::size_t b = 0; b < mData->mBones.size(); ++b)
+        {
+            for (std::string_view name : jiggleBones)
+            {
+                if (mData->mBones[b].mName == name)
+                {
+                    isJiggle[b] = true;
+                    anyJiggle = true;
+                    break;
+                }
+            }
+        }
+        if (!anyJiggle)
+            return;
+
+        const osg::Vec3Array* verts = dynamic_cast<const osg::Vec3Array*>(mSourceGeometry->getVertexArray());
+        if (!verts || verts->empty())
+            return;
+        const std::size_t nv = verts->size();
+
+        // Open-edge (seam) boundary vertices: edges used by exactly one triangle.
+        struct EdgeCounter
+        {
+            std::unordered_map<std::uint64_t, int>* edges = nullptr;
+            void add(unsigned a, unsigned b)
+            {
+                if (a > b)
+                    std::swap(a, b);
+                (*edges)[(static_cast<std::uint64_t>(a) << 32) | b]++;
+            }
+            void operator()(unsigned i1, unsigned i2, unsigned i3)
+            {
+                add(i1, i2);
+                add(i2, i3);
+                add(i3, i1);
+            }
+        };
+        std::unordered_map<std::uint64_t, int> edges;
+        osg::TriangleIndexFunctor<EdgeCounter> collect;
+        collect.edges = &edges;
+        mSourceGeometry->accept(collect);
+
+        std::vector<osg::Vec3f> boundary;
+        for (const auto& [key, count] : edges)
+        {
+            if (count != 1)
+                continue;
+            const unsigned a = static_cast<unsigned>(key >> 32);
+            const unsigned b = static_cast<unsigned>(key & 0xffffffffu);
+            if (a < nv)
+                boundary.push_back((*verts)[a]);
+            if (b < nv)
+                boundary.push_back((*verts)[b]);
+        }
+        if (boundary.empty())
+            return;
+
+        // Expand the grouped influence data to per-vertex, feather jiggle weights, renormalize.
+        std::vector<BoneWeights> perVertex(nv);
+        for (const auto& influence : mData->mInfluences)
+            for (unsigned short v : influence.second)
+                if (v < nv)
+                    perVertex[v] = influence.first;
+
+        const float invDist = 1.f / distance;
+        for (std::size_t v = 0; v < nv; ++v)
+        {
+            float best = std::numeric_limits<float>::max();
+            const osg::Vec3f& p = (*verts)[v];
+            for (const osg::Vec3f& bp : boundary)
+            {
+                const float d2 = (p - bp).length2();
+                if (d2 < best)
+                    best = d2;
+            }
+            const float factor = std::min(1.f, std::sqrt(best) * invDist);
+            if (factor >= 0.999f)
+                continue;
+
+            BoneWeights& weights = perVertex[v];
+            float jiggleTotal = 0.f;
+            float nonJiggleTotal = 0.f;
+            for (auto& [bone, weight] : weights)
+            {
+                if (bone < isJiggle.size() && isJiggle[bone])
+                    weight *= factor;
+                if (bone < isJiggle.size() && isJiggle[bone])
+                    jiggleTotal += weight;
+                else
+                    nonJiggleTotal += weight;
+            }
+            const float remaining = std::max(0.f, 1.f - jiggleTotal);
+            if (nonJiggleTotal > 1e-6f)
+            {
+                const float s = remaining / nonJiggleTotal;
+                for (auto& [bone, weight] : weights)
+                    if (!(bone < isJiggle.size() && isJiggle[bone]))
+                        weight *= s;
+            }
+            else if (jiggleTotal > 1e-6f)
+            {
+                const float s = 1.f / jiggleTotal;
+                for (auto& [bone, weight] : weights)
+                    weight *= s;
+            }
+            weights.erase(std::remove_if(weights.begin(), weights.end(),
+                              [](const BoneWeight& bw) { return bw.second < 1e-5f; }),
+                weights.end());
+        }
+
+        setInfluences(perVertex);
+    }
+
     bool RigGeometry::initFromParentSkeleton(osg::NodeVisitor* nv)
     {
         const osg::NodePath& path = nv->getNodePath();
@@ -145,11 +316,19 @@ namespace SceneUtil
     {
         if (!mSkeleton)
         {
-            Log(Debug::Error)
-                << "Error: RigGeometry rendering with no skeleton, should have been initialized by UpdateVisitor";
-            // try to recover anyway, though rendering is likely to be incorrect.
+            // The UpdateVisitor normally links the skeleton before we cull. If it hasn't yet - e.g.
+            // the geometry was attached and culled in the same frame, or it's rendered in a
+            // character-preview scene - recover by finding the parent skeleton now. That recovery
+            // is common and harmless, so only a genuine failure to find a parent skeleton is worth
+            // an error; the recoverable case is logged at Debug to avoid spamming every frame.
             if (!initFromParentSkeleton(nv))
+            {
+                Log(Debug::Error) << "Error: RigGeometry rendering with no skeleton and no parent "
+                                     "skeleton could be found; skipping.";
                 return;
+            }
+            Log(Debug::Debug) << "RigGeometry culled before its skeleton was linked by the "
+                                 "UpdateVisitor; recovered from the parent skeleton.";
         }
 
         unsigned int traversalNumber = nv->getTraversalNumber();
@@ -198,7 +377,9 @@ namespace SceneUtil
 
             for (const auto& [index, weight] : influences)
             {
-                if (mNodes[index] == nullptr)
+                // Malformed NiSkinData can reference a bone index past our bone list; skip it
+                // rather than read out of bounds (mNodes/boneMatrices are sized to mData->mBones).
+                if (index >= mNodes.size() || mNodes[index] == nullptr)
                     continue;
                 const float* boneMatPtr = boneMatrices[index].ptr();
                 float* resultMatPtr = resultMat.ptr();
@@ -211,6 +392,11 @@ namespace SceneUtil
 
             for (unsigned short vertex : vertices)
             {
+                // Skip skin vertex indices that fall outside the geometry (malformed NiSkinData
+                // authored for a different vertex count). Writing past the destination vertex array
+                // corrupts the heap and crashes later in an unrelated allocation.
+                if (vertex >= positionDst->size())
+                    continue;
                 (*positionDst)[vertex] = resultMat.preMult((*positionSrc)[vertex]);
                 if (normalDst)
                     (*normalDst)[vertex] = osg::Matrixf::transform3x3((*normalSrc)[vertex], resultMat);
@@ -329,132 +515,10 @@ namespace SceneUtil
         }
     }
 
-    const std::vector<RigGeometry::BoneInfo>& RigGeometry::getBoneInfoList() const
+    void RigGeometry::makeInfluenceDataUnique()
     {
-        static const std::vector<BoneInfo> empty;
-        return mData ? mData->mBones : empty;
-    }
-
-    std::vector<RigGeometry::BoneWeights> RigGeometry::getPerVertexInfluences(std::size_t vertexCount) const
-    {
-        std::vector<BoneWeights> result(vertexCount);
-        if (mData)
-            for (const auto& [weights, vertices] : mData->mInfluences)
-                for (const auto index : vertices)
-                    if (index < vertexCount)
-                        result[index] = weights;
-        return result;
-    }
-
-    void RigGeometry::replaceSkin(std::vector<BoneInfo> bones, const std::vector<BoneWeights>& influences)
-    {
-        // Instances normally share mData with the resource template. Preserve the
-        // skin transform and root name, but never paint weights into the template.
         if (mData && mData->referenceCount() > 1)
             mData = new InfluenceData(*mData);
-        setBoneInfo(std::move(bones));
-        setInfluences(influences);
-        mSkeleton = nullptr;
-        mNodes.clear();
-        mBoundsFirstFrame = true;
-        mLastFrameNumber = 0;
-    }
-
-    void RigGeometry::applyJiggleSeamFeather(float distance)
-    {
-        if (!(distance > 0.f) || !mData || !mSourceGeometry)
-            return;
-
-        const auto* vertices = dynamic_cast<const osg::Vec3Array*>(mSourceGeometry->getVertexArray());
-        if (!vertices || vertices->empty())
-            return;
-
-        std::vector<bool> jiggle;
-        for (const auto& bone : mData->mBones)
-            jiggle.push_back(Misc::StringUtils::ciEqual(bone.mName, "bip01 l breast")
-                || Misc::StringUtils::ciEqual(bone.mName, "bip01 r breast")
-                || Misc::StringUtils::ciEqual(bone.mName, "bip01 l butt")
-                || Misc::StringUtils::ciEqual(bone.mName, "bip01 r butt"));
-        if (std::find(jiggle.begin(), jiggle.end(), true) == jiggle.end())
-            return;
-
-        // Donor seam fix: pin open triangle edges and feather inward rather than
-        // moving vertices at runtime. This leaves source geometry untouched.
-        struct EdgeCounter
-        {
-            std::unordered_map<std::uint64_t, unsigned> mEdges;
-            void add(unsigned a, unsigned b)
-            {
-                if (a > b)
-                    std::swap(a, b);
-                ++mEdges[(std::uint64_t{ a } << 32) | b];
-            }
-            void operator()(unsigned a, unsigned b, unsigned c)
-            {
-                if (a == b || b == c || a == c)
-                    return;
-                add(a, b);
-                add(b, c);
-                add(c, a);
-            }
-        };
-        osg::TriangleIndexFunctor<EdgeCounter> collector;
-        mSourceGeometry->accept(collector);
-        std::vector<bool> boundary(vertices->size());
-        for (const auto& [edge, count] : collector.mEdges)
-        {
-            const auto a = edge >> 32;
-            const auto b = edge & 0xffffffffu;
-            if (count == 1 && a < boundary.size() && b < boundary.size())
-                boundary[a] = boundary[b] = true;
-        }
-        std::vector<osg::Vec3f> ring;
-        for (std::size_t i = 0; i < boundary.size(); ++i)
-            if (boundary[i] && !(*vertices)[i].isNaN())
-                ring.push_back((*vertices)[i]);
-        if (ring.empty())
-            return;
-        const auto byX = [](const osg::Vec3f& a, const osg::Vec3f& b) { return a.x() < b.x(); };
-        std::sort(ring.begin(), ring.end(), byX);
-
-        auto influences = getPerVertexInfluences(vertices->size());
-        bool changed = false;
-        for (std::size_t i = 0; i < influences.size(); ++i)
-        {
-            auto& weights = influences[i];
-            float moving = 0.f, fixed = 0.f;
-            bool valid = true;
-            for (const auto& [bone, weight] : weights)
-            {
-                if (bone >= jiggle.size())
-                {
-                    valid = false;
-                    break;
-                }
-                (jiggle[bone] ? moving : fixed) += weight;
-            }
-            const auto& vertex = (*vertices)[i];
-            if (!valid || moving <= 0.f || fixed <= 1e-6f || vertex.isNaN())
-                continue;
-            float nearest = boundary[i] ? 0.f : distance * distance;
-            if (!boundary[i])
-            {
-                const auto first = std::lower_bound(ring.begin(), ring.end(), vertex.x() - distance,
-                    [](const osg::Vec3f& point, float x) { return point.x() < x; });
-                for (auto it = first; it != ring.end() && it->x() < vertex.x() + distance; ++it)
-                    nearest = std::min(nearest, (*it - vertex).length2());
-            }
-            const float factor = std::sqrt(nearest) / distance;
-            if (factor >= 1.f)
-                continue;
-            const float redistribute = 1.f + moving * (1.f - factor) / fixed;
-            for (auto& [bone, weight] : weights)
-                weight *= jiggle[bone] ? factor : redistribute;
-            std::erase_if(weights, [](const BoneWeight& weight) { return weight.second == 0.f; });
-            changed = true;
-        }
-        if (changed)
-            replaceSkin(mData->mBones, influences);
     }
 
     void RigGeometry::setBoneInfo(std::vector<BoneInfo>&& bones)

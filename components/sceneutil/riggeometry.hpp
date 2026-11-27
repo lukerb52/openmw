@@ -4,7 +4,10 @@
 #include <osg/Geometry>
 #include <osg/Matrixf>
 
+#include <cstddef>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace SceneUtil
 {
@@ -52,13 +55,6 @@ namespace SceneUtil
         // Convert influences in bone and weight list per vertex format
         void setInfluences(const std::vector<BoneWeights>& influences);
 
-        const std::vector<BoneInfo>& getBoneInfoList() const;
-        std::vector<BoneWeights> getPerVertexInfluences(std::size_t vertexCount) const;
-        // Update both parts of the skin together and invalidate resolved bones.
-        void replaceSkin(std::vector<BoneInfo> bones, const std::vector<BoneWeights>& influences);
-        // Fade jiggle weights toward open mesh boundaries before skinning.
-        void applyJiggleSeamFeather(float distance);
-
         /// Initialize this geometry from the source geometry.
         /// @note The source geometry will not be modified.
         void setSourceGeometry(osg::ref_ptr<osg::Geometry> sourceGeom);
@@ -68,6 +64,35 @@ namespace SceneUtil
         void setRootBone(std::string_view name);
 
         osg::ref_ptr<osg::Geometry> getSourceGeometry() const;
+
+        /// Names of the bones that influence this geometry (empty if not yet initialized).
+        /// Used to classify a mesh as jiggle-driven vs. rigid for the seam welder.
+        std::vector<std::string> getInfluenceBoneNames() const;
+
+        /// The bone table (name / bind / bounds) this geometry skins against. Empty if unset.
+        std::vector<BoneInfo> getBoneInfoList() const;
+
+        /// Per-vertex bone weights (indices into the bone table), expanded from the internal
+        /// grouped representation. Vertices with no influence get an empty list.
+        std::vector<BoneWeights> getPerVertexInfluences(std::size_t vertexCount) const;
+
+        /// Forget the resolved skeleton/bone pointers so they are re-resolved from the current
+        /// bone table on the next cull. Call after mutating the bone table / influences (e.g.
+        /// the seam welder transplanting jiggle weights) on a geometry that may already be live.
+        void reinitialize();
+
+        /// Gives this geometry its own copy of the influence data. Copies of a RigGeometry share
+        /// that data with the cached template, so call this before changing bones or weights on
+        /// one instance; otherwise every actor wearing the same mesh gets the change.
+        void makeInfluenceDataUnique();
+
+        /// Jiggle seam fix: feather this mesh's jiggle-bone (breast/butt) influence weights to
+        /// zero within @p distance (world units) of the mesh's open-edge (seam) boundary, and
+        /// renormalize each affected vertex back to 1.0 via its other bones. This pins the seam-ring
+        /// vertices so they stay coincident with the neighbouring body-part/clothing piece when the
+        /// jiggle bone moves, closing the crack while keeping the jiggle in the mesh interior.
+        /// Called once at load, before skinning, so it is cheap and free of runtime/thread hazards.
+        void applyJiggleSeamFeather(float distance);
 
         void accept(osg::NodeVisitor& nv) override;
         bool supports(const osg::PrimitiveFunctor&) const override { return true; }

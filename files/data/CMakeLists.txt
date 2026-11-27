@@ -203,6 +203,8 @@ set(BUILTIN_DATA_FILES
     mygui/openmw_interactive_messagebox_notransp.layout
     mygui/openmw_inventory_tabs.layout
     mygui/openmw_inventory_window.layout
+    mygui/openmw_jiggle_setup.layout
+    mygui/openmw_jiggle_retarget.layout
     mygui/openmw_journal.layout
     mygui/openmw_journal.skin.xml
     mygui/openmw_layers.xml
