@@ -1,8 +1,0 @@
-diff --git a/apps/openmw/CMakeLists.txt b/apps/openmw/CMakeLists.txt
---- a/apps/openmw/CMakeLists.txt
-+++ b/apps/openmw/CMakeLists.txt
-@@ -37,3 +37,3 @@
-     mapwindow windowpinnablebase tooltips scrollwindow bookwindow resourceskin
--    formatting inventorywindow container hud countdialog tradewindow settingswindow jiggleretargetpanel
-+    formatting inventorywindow container hud countdialog tradewindow settingswindow jiggleretargetpanel jigglenpclist
-     confirmationdialog alchemywindow referenceinterface spellwindow mainmenu quickkeysmenu

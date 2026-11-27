@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <memory>
 
 #include <MyGUI_InputManager.h>
@@ -425,15 +426,19 @@ namespace MWGui
             MWBase::Environment::get().getWindowManager()->messageBox("Put on a body, clothing or armor first.");
             return;
         }
-        Misc::JiggleAnchors::Pair breast{ markerYZ(sBreastLeft).x(), markerYZ(sBreastLeft).y(),
-            markerYZ(sBreastRight).x(), markerYZ(sBreastRight).y() };
-        Misc::JiggleAnchors::save('b', mPreview.mChestMesh, breast);
+        // Each jiggle bone only moves flesh on its own side of the body (+y is the character's left), so a
+        // pair placed the wrong way round would leave just a sliver in the middle. Store whichever dot
+        // is further to the character's left as the left one.
+        const auto sidedPair = [this](std::size_t left, std::size_t right) {
+            osg::Vec2f l = markerYZ(left);
+            osg::Vec2f r = markerYZ(right);
+            if (l.x() < r.x())
+                std::swap(l, r);
+            return Misc::JiggleAnchors::Pair{ l.x(), l.y(), r.x(), r.y() };
+        };
+        Misc::JiggleAnchors::save('b', mPreview.mChestMesh, sidedPair(sBreastLeft, sBreastRight));
         if (!mPreview.mPelvisMesh.empty())
-        {
-            Misc::JiggleAnchors::Pair butt{ markerYZ(sButtLeft).x(), markerYZ(sButtLeft).y(),
-                markerYZ(sButtRight).x(), markerYZ(sButtRight).y() };
-            Misc::JiggleAnchors::save('u', mPreview.mPelvisMesh, butt);
-        }
+            Misc::JiggleAnchors::save('u', mPreview.mPelvisMesh, sidedPair(sButtLeft, sButtRight));
         applyToPlayer();
         MWBase::Environment::get().getWindowManager()->messageBox("Saved for this outfit.");
     }
