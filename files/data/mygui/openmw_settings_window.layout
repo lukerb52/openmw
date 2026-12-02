@@ -453,34 +453,6 @@
                             <Property key="TextAlign" value="Right"/>
                         </Widget>
 
-                        <Widget type="HBox" position="0 176 500 28">
-                            <Widget type="AutoSizedButton" skin="MW_Button">
-                                <UserString key="SettingCategory" value="Game"/>
-                                <UserString key="SettingName" value="curvy body meshes"/>
-                                <UserString key="SettingType" value="CheckButton"/>
-                            </Widget>
-                            <Widget type="AutoSizedTextBox" skin="SandText">
-                                <Property key="Caption" value="Curvy Body"/>
-                                <UserString key="ToolTipType" value="Layout"/>
-                                <UserString key="ToolTipLayout" value="TextToolTip"/>
-                                <UserString key="Caption_Text" value="Use alternate Curvy Body meshes for the player when available."/>
-                            </Widget>
-                        </Widget>
-
-                        <Widget type="HBox" position="0 204 500 28">
-                            <Widget type="AutoSizedButton" skin="MW_Button">
-                                <UserString key="SettingCategory" value="Game"/>
-                                <UserString key="SettingName" value="curvy naked body"/>
-                                <UserString key="SettingType" value="CheckButton"/>
-                            </Widget>
-                            <Widget type="AutoSizedTextBox" skin="SandText">
-                                <Property key="Caption" value="Curvy Naked Body"/>
-                                <UserString key="ToolTipType" value="Layout"/>
-                                <UserString key="ToolTipLayout" value="TextToolTip"/>
-                                <UserString key="Caption_Text" value="Show alternate naked female BBR body mesh for the player when fully unequipped."/>
-                            </Widget>
-                        </Widget>
-
                     </Widget>
                     <Widget type="TabItem">
                         <Property key="Caption" value=" #{OMWEngine:Water} "/>

@@ -20,7 +20,7 @@
     <Widget type="HBox" position="1 0 379 28" align="Left Top HStretch">
         <!-- "Previous" button -->
         <Widget type="Button" skin="MW_Button" position="0 0 28 28" name="button_Previous" align="Top Right">
-            <Property key="Caption" value="<"/>
+            <Property key="Caption" value="&lt;"/>
         </Widget>
 
         <!-- "Next" button -->
@@ -31,6 +31,13 @@
         <!-- Adds the selected NPC to (or removes it from) "jiggle npc enabled names" -->
         <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 28 28" name="button_JiggleNpc" align="Top Right">
             <Property key="Caption" value="Add to Jiggle"/>
+        </Widget>
+
+        <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 28 28" name="button_EditJiggle" align="Top Right">
+            <Property key="Caption" value="Edit Jiggle"/>
+        </Widget>
+        <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 28 28" name="button_TestJiggle" align="Top Right">
+            <Property key="Caption" value="Test Jiggle"/>
         </Widget>
 
         <!-- Search box -->

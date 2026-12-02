@@ -118,10 +118,11 @@ namespace MWRender
          *                         Those need to be manually rendered anyway.
          * @param disableSounds    Same as \a disableListener but for playing items sounds
          * @param viewMode
+         * @param forcePreviewJiggle Bypass body jiggle enable policy for an NPC preview only.
          */
         NpcAnimation(const MWWorld::Ptr& ptr, osg::ref_ptr<osg::Group> parentNode,
             Resource::ResourceSystem* resourceSystem, bool disableSounds = false, ViewMode viewMode = VM_Normal,
-            float firstPersonFieldOfView = 55.f);
+            float firstPersonFieldOfView = 55.f, bool forcePreviewJiggle = false);
         virtual ~NpcAnimation();
 
         void enableHeadAnimation(bool enable) override;

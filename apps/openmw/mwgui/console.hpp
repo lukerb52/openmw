@@ -2,6 +2,7 @@
 #define MWGUI_CONSOLE_H
 
 #include <list>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -17,8 +18,18 @@
 #include "referenceinterface.hpp"
 #include "windowbase.hpp"
 
+namespace osg
+{
+    class Group;
+}
+namespace Resource
+{
+    class ResourceSystem;
+}
+
 namespace MWGui
 {
+    class JiggleRetargetPanel;
     class Console : public WindowBase, private Compiler::ErrorHandler, public ReferenceInterface
     {
     public:
@@ -43,10 +54,13 @@ namespace MWGui
         std::string mEditString;
         std::ofstream mCommandHistoryFile;
 
-        Console(int w, int h, bool consoleOnlyScripts, Files::ConfigurationManager& cfgMgr);
+        Console(int w, int h, bool consoleOnlyScripts, Files::ConfigurationManager& cfgMgr,
+            osg::Group* sceneRoot, Resource::ResourceSystem* resourceSystem);
         ~Console();
 
         void onOpen() override;
+        void onClose() override;
+        void onFrame(float dt) override;
 
         // Print a message to the console, in specified color.
         void print(const std::string& msg, std::string_view color = MWBase::WindowManager::sConsoleColor_Default);
@@ -65,7 +79,6 @@ namespace MWGui
 
         void updateSelectedObjectPtr(const MWWorld::Ptr& currentPtr, const MWWorld::Ptr& newPtr);
 
-        void onFrame(float dt) override { checkReferenceAvailable(); }
         void clear() override;
 
         void resetReference() override;
@@ -82,6 +95,11 @@ namespace MWGui
         /// "Add to Jiggle": puts the selected NPC's name on the jiggle npc enabled names list (or takes it off)
         void toggleSelectedNpcJiggle(MyGUI::Widget* sender);
         void updateJiggleNpcButton();
+        void editSelectedNpcJiggle(MyGUI::Widget*);
+        void testSelectedNpcJiggle(MyGUI::Widget*);
+        MyGUI::Button* mEditJiggleButton;
+        MyGUI::Button* mTestJiggleButton;
+        std::unique_ptr<JiggleRetargetPanel> mNpcJigglePanel;
 
         void updateConsoleTitle();
 

@@ -3,7 +3,7 @@
     <Widget type="Window" skin="MW_Window" position="80 0 640 552" layer="Settings" name="_Main">
         <Property key="Caption" value="Retarget Jiggle"/>
         <Widget type="EditBox" skin="SandText" position="16 8 608 44" align="Left Top">
-            <Property key="Caption" value="Drag the two dots on the FRONT view onto the breasts and the two dots on the BACK view onto the butt cheeks. L and R are the character own left and right. Save keeps them for this outfit only."/>
+            <Property key="Caption" value="Drag the FRONT and BACK markers to position the jiggle points. L and R are relative to the actor. Saving affects every actor using the same meshes."/>
             <Property key="MultiLine" value="true"/>
             <Property key="WordWrap" value="true"/>
             <Property key="Static" value="true"/>
@@ -51,6 +51,8 @@
         <Widget type="AutoSizedButton" skin="MW_Button" position="16 476 250 26" align="Left Top" name="RetargetWalkButton">
             <Property key="Caption" value="Walking Animation: Off"/>
         </Widget>
+        <Widget type="AutoSizedButton" skin="MW_Button" position="270 476 116 26" align="Left Top" name="RetargetViewButton"/>
+        <Widget type="AutoSizedButton" skin="MW_Button" position="399 476 116 26" align="Left Top" name="RetargetMotionButton"/>
         <Widget type="AutoSizedButton" skin="MW_Button" position="540 476 84 26" align="Left Top" name="RetargetCloseButton">
             <Property key="Caption" value="Close"/>
         </Widget>

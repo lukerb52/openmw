@@ -70,7 +70,8 @@ namespace MWRender
         }
     }
 
-    JiggleBoneController::JiggleBoneController(bool debug, bool isPlayer, std::string actorName, ESM::FormId refNum)
+    JiggleBoneController::JiggleBoneController(
+        bool debug, bool isPlayer, std::string actorName, ESM::FormId refNum, bool forcePreviewJiggle)
         : mOffset(0, 0, 0)
         , mVelocity(0, 0, 0)
         , mPreviousRestWorldPos(0, 0, 0)
@@ -80,6 +81,7 @@ namespace MWRender
         , mIsPlayer(isPlayer)
         , mActorName(std::move(actorName))
         , mRefNum(refNum)
+        , mForcePreviewJiggle(forcePreviewJiggle)
     {
     }
 
@@ -173,7 +175,7 @@ namespace MWRender
         restWorldPos += gluteOffset;
 
         // Actor-specific Jiggle rules are live.
-        if (!Misc::JigglePolicy::actorEnabled(mIsPlayer, mActorName, mRefNum))
+        if (!mForcePreviewJiggle && !Misc::JigglePolicy::actorEnabled(mIsPlayer, mActorName, mRefNum))
         {
             logSkip("actor not enabled");
             mOffset = osg::Vec3f(0, 0, 0);
@@ -225,7 +227,7 @@ namespace MWRender
         // Live master off-switch: the "jiggle auto rig" toggle freezes spring motion, but must
         // leave the manual NIF bone mover active. This lets the Jiggle-tab breast slider position
         // an existing .nif breast bone live even when procedural auto-rigging is disabled.
-        if (!Settings::game().mJiggleAutoRig)
+        if (!mForcePreviewJiggle && !Settings::game().mJiggleAutoRig)
         {
             logSkip("auto rig off");
             mOffset = osg::Vec3f(0, 0, 0);

@@ -38,8 +38,9 @@ namespace MWRender
         /// @param isPlayer when true, this bone belongs to the player character.
         /// @param actorName the NPC display name, matched against "jiggle npc enabled names".
         /// @param refNum the actor's RefNum, for script overrides (Misc::JigglePolicy::overrides()).
-        explicit JiggleBoneController(
-            bool debug = false, bool isPlayer = false, std::string actorName = {}, ESM::FormId refNum = {});
+        /// @param forcePreviewJiggle bypasses live enable checks for this preview bone.
+        explicit JiggleBoneController(bool debug = false, bool isPlayer = false, std::string actorName = {},
+            ESM::FormId refNum = {}, bool forcePreviewJiggle = false);
 
         void operator()(osg::MatrixTransform* node, osg::NodeVisitor* nv);
 
@@ -74,6 +75,7 @@ namespace MWRender
         bool mIsPlayer;
         std::string mActorName;
         ESM::FormId mRefNum;
+        const bool mForcePreviewJiggle;
         int mDebugCounter = 0;
         double mLastSkipLog = -10.0;
         // Debug only: per-second summary of the rendered displacement (see operator()).

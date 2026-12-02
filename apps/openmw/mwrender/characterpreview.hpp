@@ -56,6 +56,7 @@ namespace MWRender
 
     protected:
         virtual bool renderHeadOnly() { return false; }
+        virtual bool forcePreviewJiggle() const { return false; }
         void setBlendMode();
         virtual void onSetup();
 
@@ -120,8 +121,9 @@ namespace MWRender
             Chest, // front close-up of the chest
         };
 
+        /// forceJiggle bypasses the jiggle enable settings for this NPC preview only.
         JigglePreview(osg::Group* parent, Resource::ResourceSystem* resourceSystem, const MWWorld::Ptr& character,
-            bool front);
+            bool front, bool forceJiggle = false);
         void updatePtr(const MWWorld::Ptr& ptr);
         void setWalking(bool walking);
         void setMotion(Motion motion);
@@ -135,12 +137,14 @@ namespace MWRender
 
     protected:
         void onSetup() override;
+        bool forcePreviewJiggle() const override { return mForceJiggle; }
 
     private:
         void applyPose();
         void applyView();
         bool isLive() const { return mAlwaysLive || mMotion != Motion::Still; }
         bool mFront;
+        const bool mForceJiggle;
         Motion mMotion = Motion::Still;
         View mView;
         bool mAlwaysLive = false;

@@ -41,8 +41,9 @@ namespace MWRender
         /// and its saved per-mesh Z offset (if any) is pushed into the live breast/butt Z sliders,
         /// so the sliders track whichever body mesh the player is currently using.
         /// @param allowBodyAutoRig false skips female-body breast/butt/thigh generation.
+        /// @param forcePreviewJiggle bypasses the enable checks without registering the preview mesh globally.
         void run(osg::Group* objectRoot, bool isPlayer = false, bool allowBodyAutoRig = true,
-            std::string_view actorName = {}, ESM::FormId refNum = {});
+            std::string_view actorName = {}, ESM::FormId refNum = {}, bool forcePreviewJiggle = false);
 
         /// Geometry of an actor's current outfit (all attached body/clothing/armor meshes) plus the
         /// jiggle anchors, for the Retarget Jiggle window. Positions are mesh space: +x forward,

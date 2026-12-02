@@ -557,13 +557,12 @@ namespace MWRender
         }
     }
 
-    void JiggleAutoRig::run(
-        osg::Group* objectRoot, bool isPlayer, bool allowBodyAutoRig, std::string_view actorName, ESM::FormId refNum)
+    void JiggleAutoRig::run(osg::Group* objectRoot, bool isPlayer, bool allowBodyAutoRig, std::string_view actorName,
+        ESM::FormId refNum, bool forcePreviewJiggle)
     {
         gRestVerts.clear();
         if (!objectRoot)
             return;
-        const bool generalAutoRig = Settings::game().mJiggleAutoRig;
         const bool debug = Settings::game().mJiggleAutoRigDebug;
 
         RigCollector rc;
@@ -571,7 +570,9 @@ namespace MWRender
         if (rc.mRigs.empty())
             return;
 
-        if (!Misc::JigglePolicy::actorEnabled(isPlayer, actorName, refNum) || !generalAutoRig || !allowBodyAutoRig)
+        if (!allowBodyAutoRig
+            || (!forcePreviewJiggle
+                && (!Misc::JigglePolicy::actorEnabled(isPlayer, actorName, refNum) || !Settings::game().mJiggleAutoRig)))
         {
             addStaticBonesForWeights(objectRoot, rc.mRigs, debug);
             return;
@@ -616,7 +617,8 @@ namespace MWRender
             Misc::JiggleAnchors::currentChestMesh() = Misc::StringUtils::lowerCase(bodyMeshFile);
             Misc::JiggleAnchors::currentPelvisMesh() = Misc::StringUtils::lowerCase(buttMeshFile);
         }
-        if (!bodyMeshFile.empty())
+        // A forced preview must not replace the live actor's mesh registration.
+        if (!forcePreviewJiggle && !bodyMeshFile.empty())
         {
             Misc::JiggleZOffset::setCurrentActorMesh(isPlayer, actorName, bodyMeshFile);
 
@@ -755,7 +757,8 @@ namespace MWRender
             boneNode->setDataVariance(osg::Object::DYNAMIC);
             boneNode->setUserValue(sAutoRigMarker, true);
             parentNode->addChild(boneNode);
-            boneNode->addUpdateCallback(new JiggleBoneController(debug, isPlayer, std::string(actorName), refNum));
+            boneNode->addUpdateCallback(
+                new JiggleBoneController(debug, isPlayer, std::string(actorName), refNum, forcePreviewJiggle));
             haveOurBone[t] = true;
             addedAny = true;
             if (debug)

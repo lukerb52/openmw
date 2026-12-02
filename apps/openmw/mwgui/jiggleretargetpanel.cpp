@@ -43,12 +43,20 @@ namespace MWGui
         }
     }
 
-    JiggleRetargetPanel::JiggleRetargetPanel(osg::Group* sceneRoot, Resource::ResourceSystem* resourceSystem)
+    JiggleRetargetPanel::JiggleRetargetPanel(
+        osg::Group* sceneRoot, Resource::ResourceSystem* resourceSystem, const char* layer)
         : Layout("openmw_jiggle_retarget.layout")
         , mSceneRoot(sceneRoot)
         , mResourceSystem(resourceSystem)
     {
         mWindow = mMainWidget->castType<MyGUI::Window>();
+        if (std::string_view(layer) != "Settings")
+            MyGUI::LayerManager::getInstance().attachToLayerNode(layer, mWindow);
+        getWidget(mFrontLabel, "FrontLabel");
+        getWidget(mViewButton, "RetargetViewButton");
+        getWidget(mMotionButton, "RetargetMotionButton");
+        mViewButton->eventMouseButtonClick += MyGUI::newDelegate(this, &JiggleRetargetPanel::onViewClicked);
+        mMotionButton->eventMouseButtonClick += MyGUI::newDelegate(this, &JiggleRetargetPanel::onMotionClicked);
         getWidget(mFrontView, "FrontView");
         getWidget(mBackView, "BackView");
         getWidget(mFrontLive, "FrontLive");
@@ -103,10 +111,29 @@ namespace MWGui
             close();
     }
 
+    MWWorld::Ptr JiggleRetargetPanel::target() const
+    {
+        return mNpcTarget.isEmpty() ? MWBase::Environment::get().getWorld()->getPlayerPtr() : mNpcTarget;
+    }
+
+    void JiggleRetargetPanel::openForNpc(const MWWorld::Ptr& npc, bool test)
+    {
+        close();
+        mNpcTarget = npc;
+        mTestView = 0;
+        mTestMotion = 1;
+        open();
+        if (test && mHasPreview)
+            setWalking(true);
+    }
+
     void JiggleRetargetPanel::open()
     {
+        mWindow->setCaption(mNpcTarget.isEmpty() ? std::string("Retarget Jiggle")
+            : "Retarget Jiggle — " + std::string(JiggleNpcList::npcName(mNpcTarget)));
         mWalking = false;
-        mWalkButton->setCaption("Walking Animation: Off");
+        updateTestControls();
+        mWalkButton->setCaption(mNpcTarget.isEmpty() ? "Walking Animation: Off" : "Live Test");
         mFrontView->setVisible(true);
         mBackView->setVisible(true);
         mFrontLive->setVisible(false);
@@ -122,6 +149,7 @@ namespace MWGui
     {
         destroyPreviews();
         mMainWidget->setVisible(false);
+        mNpcTarget = {};
     }
 
     void JiggleRetargetPanel::onFrame(float dt)
@@ -288,27 +316,46 @@ namespace MWGui
         box->setImageTile(MyGUI::IntSize(sViewWidth, sViewHeight));
     }
 
-    void JiggleRetargetPanel::refresh()
+    bool JiggleRetargetPanel::readPreview(MWRender::JiggleAutoRig::RetargetPreview& preview) const
     {
         MWBase::World* world = MWBase::Environment::get().getWorld();
-        MWWorld::Ptr player = world->getPlayerPtr();
-        MWRender::Animation* animation = world->getAnimation(player);
+        const MWWorld::Ptr actor = target();
+        MWRender::Animation* animation = world->getAnimation(actor);
         osg::Group* root = animation ? animation->getObjectRoot() : nullptr;
         // In first person the player's model is only the arms, so read the outfit from a third-person
         // preview of the player instead (the walking preview when it exists, else a temporary one).
         std::unique_ptr<MWRender::JigglePreview> thirdPerson;
-        if (world->isFirstPerson())
+        if (mNpcTarget.isEmpty() && world->isFirstPerson())
         {
             if (mFrontPreview)
                 root = mFrontPreview->getObjectRoot();
             else
             {
-                thirdPerson = std::make_unique<MWRender::JigglePreview>(mSceneRoot, mResourceSystem, player, true);
+                thirdPerson = std::make_unique<MWRender::JigglePreview>(mSceneRoot, mResourceSystem, actor, true);
                 thirdPerson->rebuild();
                 root = thirdPerson->getObjectRoot();
             }
         }
-        mHasPreview = root && MWRender::JiggleAutoRig::buildRetargetPreview(root, mPreview);
+        return root && MWRender::JiggleAutoRig::buildRetargetPreview(root, preview);
+    }
+
+    bool JiggleRetargetPanel::validateNpcOutfit()
+    {
+        if (mNpcTarget.isEmpty())
+            return true;
+        MWRender::JiggleAutoRig::RetargetPreview current;
+        if (readPreview(current) && current.mChestMesh == mPreview.mChestMesh
+            && current.mPelvisMesh == mPreview.mPelvisMesh)
+            return true;
+        refresh();
+        MWBase::Environment::get().getWindowManager()->messageBox(
+            "The NPC or outfit changed. No jiggle points were saved or removed.");
+        return false;
+    }
+
+    void JiggleRetargetPanel::refresh()
+    {
+        mHasPreview = readPreview(mPreview);
         if (mHasPreview)
         {
             const float ySpan = std::max(1.f, mPreview.mYMax - mPreview.mYMin);
@@ -319,15 +366,17 @@ namespace MWGui
         }
         std::vector<unsigned char> rgba;
         renderView(true, rgba);
-        uploadView("JiggleRetargetFront", mFrontView, rgba);
+        uploadView(mNpcTarget.isEmpty() ? "JiggleRetargetFront" : "NpcJiggleRetargetFront", mFrontView, rgba);
         renderView(false, rgba);
-        uploadView("JiggleRetargetBack", mBackView, rgba);
+        uploadView(mNpcTarget.isEmpty() ? "JiggleRetargetBack" : "NpcJiggleRetargetBack", mBackView, rgba);
         for (MyGUI::Button* marker : mMarkers)
             marker->setVisible(mHasPreview && !mWalking);
         if (mHasPreview)
             placeAllMarkers(false);
         updateStatus();
-        if (mWalking)
+        if (mWalking && !mHasPreview)
+            setWalking(false);
+        else if (mWalking)
         {
             destroyPreviews();
             createPreviews();
@@ -353,9 +402,10 @@ namespace MWGui
 
     void JiggleRetargetPanel::createPreviews()
     {
-        MWWorld::Ptr player = MWBase::Environment::get().getWorld()->getPlayerPtr();
-        mFrontPreview = std::make_unique<MWRender::JigglePreview>(mSceneRoot, mResourceSystem, player, true);
-        mBackPreview = std::make_unique<MWRender::JigglePreview>(mSceneRoot, mResourceSystem, player, false);
+        const auto actor = target();
+        const bool npcTest = !mNpcTarget.isEmpty();
+        mFrontPreview = std::make_unique<MWRender::JigglePreview>(mSceneRoot, mResourceSystem, actor, true, npcTest);
+        mBackPreview = std::make_unique<MWRender::JigglePreview>(mSceneRoot, mResourceSystem, actor, false, npcTest);
         mFrontPreviewTexture = std::make_unique<MyGUIPlatform::OSGTexture>(
             mFrontPreview->getTexture(), mFrontPreview->getTextureStateSet());
         mBackPreviewTexture = std::make_unique<MyGUIPlatform::OSGTexture>(
@@ -366,8 +416,13 @@ namespace MWGui
         mBackLive->getSubWidgetMain()->_setUVSet(MyGUI::FloatRect(0.f, 1.f, 1.f, 0.f));
         mFrontPreview->rebuild();
         mBackPreview->rebuild();
+        mFrontPreview->setAlwaysLive(npcTest);
+        mBackPreview->setAlwaysLive(npcTest);
         mFrontPreview->setWalking(mWalking);
         mBackPreview->setWalking(mWalking);
+        if (npcTest)
+            applyTestMotion();
+        updateTestControls();
     }
 
     void JiggleRetargetPanel::destroyPreviews()
@@ -383,7 +438,8 @@ namespace MWGui
     void JiggleRetargetPanel::setWalking(bool walking)
     {
         mWalking = walking;
-        mWalkButton->setCaption(walking ? "Walking Animation: On" : "Walking Animation: Off");
+        mWalkButton->setCaption(mNpcTarget.isEmpty() ? (walking ? "Walking Animation: On" : "Walking Animation: Off")
+                                                   : (walking ? "Back to Editing" : "Live Test"));
         mFrontLive->setVisible(walking);
         mBackLive->setVisible(walking);
         for (MyGUI::Button* marker : mMarkers)
@@ -391,16 +447,57 @@ namespace MWGui
         destroyPreviews();
         std::vector<unsigned char> rgba;
         renderView(true, rgba);
-        uploadView("JiggleRetargetFront", mFrontView, rgba);
+        uploadView(mNpcTarget.isEmpty() ? "JiggleRetargetFront" : "NpcJiggleRetargetFront", mFrontView, rgba);
         renderView(false, rgba);
-        uploadView("JiggleRetargetBack", mBackView, rgba);
+        uploadView(mNpcTarget.isEmpty() ? "JiggleRetargetBack" : "NpcJiggleRetargetBack", mBackView, rgba);
         if (walking)
             createPreviews();
+        updateTestControls();
+    }
+
+    void JiggleRetargetPanel::updateTestControls()
+    {
+        using Preview = MWRender::JigglePreview;
+        const bool test = !mNpcTarget.isEmpty() && mWalking;
+        mViewButton->setVisible(test);
+        mMotionButton->setVisible(test);
+        constexpr const char* views[] = { "Front", "Side", "Back", "Chest" };
+        mFrontLabel->setCaption(test ? views[mTestView] : "Front");
+        if (!test)
+            return;
+        constexpr const char* motions[] = { "Still", "Walk", "Run", "Bounce" };
+        mViewButton->setCaption(std::string("View: ") + views[mTestView]);
+        mMotionButton->setCaption(std::string("Motion: ") + motions[mTestMotion]);
+        if (mFrontPreview)
+            mFrontPreview->setView(static_cast<Preview::View>(mTestView));
+    }
+
+    void JiggleRetargetPanel::applyTestMotion()
+    {
+        const auto motion = static_cast<MWRender::JigglePreview::Motion>(mTestMotion);
+        if (mFrontPreview)
+            mFrontPreview->setMotion(motion);
+        if (mBackPreview)
+            mBackPreview->setMotion(motion);
+    }
+
+    void JiggleRetargetPanel::onViewClicked(MyGUI::Widget*)
+    {
+        mTestView = (mTestView + 1) % 4;
+        updateTestControls();
+    }
+
+    void JiggleRetargetPanel::onMotionClicked(MyGUI::Widget*)
+    {
+        mTestMotion = (mTestMotion + 1) % 4;
+        applyTestMotion();
+        updateTestControls();
     }
 
     void JiggleRetargetPanel::onWalkClicked(MyGUI::Widget*)
     {
-        setWalking(!mWalking);
+        if (mHasPreview)
+            setWalking(!mWalking);
     }
 
     void JiggleRetargetPanel::onAutoClicked(MyGUI::Widget*)
@@ -409,18 +506,23 @@ namespace MWGui
             placeAllMarkers(true);
     }
 
-    void JiggleRetargetPanel::applyToPlayer()
+    void JiggleRetargetPanel::applySavedAnchors()
     {
         // Re-run the auto-rigger so the new anchors take effect right away: the anchors are stored per
         // mesh, so rebuild every actor that jiggles (the player and listed NPCs).
-        Settings::game().mJiggleAutoRig.set(true);
-        Settings::game().mJigglePlayerEnabled.set(true);
+        if (mNpcTarget.isEmpty())
+        {
+            Settings::game().mJiggleAutoRig.set(true);
+            Settings::game().mJigglePlayerEnabled.set(true);
+        }
         JiggleNpcList::rebuildJigglingActors();
         refresh();
     }
 
     void JiggleRetargetPanel::onSaveClicked(MyGUI::Widget*)
     {
+        if (!validateNpcOutfit())
+            return;
         if (!mHasPreview || mPreview.mChestMesh.empty())
         {
             MWBase::Environment::get().getWindowManager()->messageBox("Put on a body, clothing or armor first.");
@@ -439,17 +541,17 @@ namespace MWGui
         Misc::JiggleAnchors::save('b', mPreview.mChestMesh, sidedPair(sBreastLeft, sBreastRight));
         if (!mPreview.mPelvisMesh.empty())
             Misc::JiggleAnchors::save('u', mPreview.mPelvisMesh, sidedPair(sButtLeft, sButtRight));
-        applyToPlayer();
+        applySavedAnchors();
         MWBase::Environment::get().getWindowManager()->messageBox("Saved for this outfit.");
     }
 
     void JiggleRetargetPanel::onForgetClicked(MyGUI::Widget*)
     {
-        if (!mHasPreview)
+        if (!mHasPreview || !validateNpcOutfit())
             return;
         Misc::JiggleAnchors::reset('b', mPreview.mChestMesh);
         Misc::JiggleAnchors::reset('u', mPreview.mPelvisMesh);
-        applyToPlayer();
+        applySavedAnchors();
         MWBase::Environment::get().getWindowManager()->messageBox("Saved positions removed for this outfit.");
     }
 

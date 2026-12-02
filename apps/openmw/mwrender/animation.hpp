@@ -240,6 +240,7 @@ namespace MWRender
         /// not be reset by them. Cleanup is automatic: the controllers live on
         /// nodes owned by mObjectRoot, so they're destroyed with it.
         void attachJiggleBoneControllers();
+        bool mForcePreviewJiggle = false;
 
         bool mHasMagicEffects;
 

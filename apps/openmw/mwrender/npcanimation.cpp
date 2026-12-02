@@ -259,7 +259,8 @@ namespace MWRender
     }
 
     NpcAnimation::NpcAnimation(const MWWorld::Ptr& ptr, osg::ref_ptr<osg::Group> parentNode,
-        Resource::ResourceSystem* resourceSystem, bool disableSounds, ViewMode viewMode, float firstPersonFieldOfView)
+        Resource::ResourceSystem* resourceSystem, bool disableSounds, ViewMode viewMode, float firstPersonFieldOfView,
+        bool forcePreviewJiggle)
         : ActorAnimation(ptr, std::move(parentNode), resourceSystem)
         , mViewMode(viewMode)
         , mShowWeapons(false)
@@ -270,6 +271,7 @@ namespace MWRender
         , mAccurateAiming(false)
         , mAimingFactor(0.f)
     {
+        mForcePreviewJiggle = forcePreviewJiggle && ptr != MWMechanics::getPlayer();
         mNpc = mPtr.get<ESM::NPC>()->mBase;
 
         mHeadAnimationTime = std::make_shared<HeadAnimationTime>(mPtr);
@@ -695,7 +697,7 @@ namespace MWRender
         // attachment. Female body auto-rigging is still explicitly gated by sex.
         const std::string actorDisplayName = std::string(mPtr.getClass().getName(mPtr));
         JiggleAutoRig::run(mObjectRoot.get(), mPtr == MWMechanics::getPlayer(), !mNpc->isMale(), actorDisplayName,
-            mPtr.getCellRef().getRefNum());
+            mPtr.getCellRef().getRefNum(), mForcePreviewJiggle);
     }
 
     PartHolderPtr NpcAnimation::insertBoundedPart(VFS::Path::NormalizedView model, std::string_view bonename,

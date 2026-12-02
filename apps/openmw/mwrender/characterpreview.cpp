@@ -381,7 +381,7 @@ namespace MWRender
         mAnimation = nullptr;
 
         mAnimation = new NpcAnimation(mCharacter, mNode, mResourceSystem, true,
-            (renderHeadOnly() ? NpcAnimation::VM_HeadOnly : NpcAnimation::VM_Normal));
+            (renderHeadOnly() ? NpcAnimation::VM_HeadOnly : NpcAnimation::VM_Normal), 55.f, forcePreviewJiggle());
 
         onSetup();
 
@@ -542,11 +542,12 @@ namespace MWRender
 
     // --------------------------------------------------------------------------------------------------
 
-    JigglePreview::JigglePreview(
-        osg::Group* parent, Resource::ResourceSystem* resourceSystem, const MWWorld::Ptr& character, bool front)
+    JigglePreview::JigglePreview(osg::Group* parent, Resource::ResourceSystem* resourceSystem,
+        const MWWorld::Ptr& character, bool front, bool forceJiggle)
         : CharacterPreview(parent, resourceSystem, character, 512, 768, osg::Vec3f(0, front ? 700.f : -700.f, 71),
               osg::Vec3f(0, 0, 71), front ? 1.f : -1.f)
         , mFront(front)
+        , mForceJiggle(forceJiggle)
         , mView(front ? View::Front : View::Back)
     {
     }

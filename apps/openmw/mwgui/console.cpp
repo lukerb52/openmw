@@ -23,6 +23,7 @@
 
 #include "apps/openmw/mwgui/textcolours.hpp"
 #include "jigglenpclist.hpp"
+#include "jiggleretargetpanel.hpp"
 
 #include "../mwscript/extensions.hpp"
 #include "../mwscript/interpretercontext.hpp"
@@ -157,7 +158,8 @@ namespace MWGui
         }
     }
 
-    Console::Console(int w, int h, bool consoleOnlyScripts, Files::ConfigurationManager& cfgMgr)
+    Console::Console(int w, int h, bool consoleOnlyScripts, Files::ConfigurationManager& cfgMgr,
+        osg::Group* sceneRoot, Resource::ResourceSystem* resourceSystem)
         : WindowBase("openmw_console.layout")
         , mCaseSensitiveSearch(false)
         , mRegExSearch(false)
@@ -175,6 +177,9 @@ namespace MWGui
         getWidget(mCaseSensitiveToggleButton, "button_CaseSensitive");
         getWidget(mRegExSearchToggleButton, "button_RegExSearch");
         getWidget(mJiggleNpcButton, "button_JiggleNpc");
+        getWidget(mEditJiggleButton, "button_EditJiggle");
+        getWidget(mTestJiggleButton, "button_TestJiggle");
+        mNpcJigglePanel = std::make_unique<JiggleRetargetPanel>(sceneRoot, resourceSystem, "Console");
 
         // Set up the command line box
         mCommandLine->eventEditSelectAccept += newDelegate(this, &Console::acceptCommand);
@@ -187,6 +192,8 @@ namespace MWGui
         mCaseSensitiveToggleButton->eventMouseButtonClick += newDelegate(this, &Console::toggleCaseSensitiveSearch);
         mRegExSearchToggleButton->eventMouseButtonClick += newDelegate(this, &Console::toggleRegExSearch);
         mJiggleNpcButton->eventMouseButtonClick += newDelegate(this, &Console::toggleSelectedNpcJiggle);
+        mEditJiggleButton->eventMouseButtonClick += newDelegate(this, &Console::editSelectedNpcJiggle);
+        mTestJiggleButton->eventMouseButtonClick += newDelegate(this, &Console::testSelectedNpcJiggle);
         updateJiggleNpcButton();
 
         // Set up the log window
@@ -204,6 +211,17 @@ namespace MWGui
     {
         if (mCommandHistoryFile && mCommandHistoryFile.is_open())
             mCommandHistoryFile.close();
+    }
+
+    void Console::onClose()
+    {
+        mNpcJigglePanel->setVisible(false);
+    }
+
+    void Console::onFrame(float dt)
+    {
+        checkReferenceAvailable();
+        mNpcJigglePanel->onFrame(dt);
     }
 
     void Console::onOpen()
@@ -788,11 +806,16 @@ namespace MWGui
     void Console::updateSelectedObjectPtr(const MWWorld::Ptr& currentPtr, const MWWorld::Ptr& newPtr)
     {
         if (mPtr == currentPtr)
+        {
+            mNpcJigglePanel->setVisible(false);
             mPtr = newPtr;
+            updateJiggleNpcButton();
+        }
     }
 
     void Console::setSelectedObject(const MWWorld::Ptr& object)
     {
+        mNpcJigglePanel->setVisible(false);
         if (!object.isEmpty())
         {
             if (object == mPtr)
@@ -814,6 +837,20 @@ namespace MWGui
         mJiggleNpcButton->setCaption(JiggleNpcList::contains(name) ? "Remove from Jiggle" : "Add to Jiggle");
         mJiggleNpcButton->setEnabled(!name.empty());
         mJiggleNpcButton->setAlpha(name.empty() ? 0.5f : 1.f);
+        mEditJiggleButton->setEnabled(!name.empty());
+        mTestJiggleButton->setEnabled(!name.empty());
+    }
+
+    void Console::editSelectedNpcJiggle(MyGUI::Widget*)
+    {
+        if (!JiggleNpcList::npcName(mPtr).empty())
+            mNpcJigglePanel->openForNpc(mPtr, false);
+    }
+
+    void Console::testSelectedNpcJiggle(MyGUI::Widget*)
+    {
+        if (!JiggleNpcList::npcName(mPtr).empty())
+            mNpcJigglePanel->openForNpc(mPtr, true);
     }
 
     void Console::toggleSelectedNpcJiggle(MyGUI::Widget*)

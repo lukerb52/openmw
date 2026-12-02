@@ -13,6 +13,7 @@
 #include "layout.hpp"
 
 #include "../mwrender/jiggleautorig.hpp"
+#include "../mwworld/ptr.hpp"
 
 namespace osg
 {
@@ -44,7 +45,9 @@ namespace MWGui
     class JiggleRetargetPanel : public Layout
     {
     public:
-        JiggleRetargetPanel(osg::Group* sceneRoot, Resource::ResourceSystem* resourceSystem);
+        JiggleRetargetPanel(osg::Group* sceneRoot, Resource::ResourceSystem* resourceSystem,
+            const char* layer = "Settings");
+        void openForNpc(const MWWorld::Ptr& npc, bool test);
         ~JiggleRetargetPanel() override;
 
         bool isVisible() const;
@@ -78,7 +81,7 @@ namespace MWGui
         void onForgetClicked(MyGUI::Widget*);
         void onWalkClicked(MyGUI::Widget*);
         void onCloseClicked(MyGUI::Widget*);
-        void applyToPlayer();
+        void applySavedAnchors();
 
         osg::Group* mSceneRoot;
         Resource::ResourceSystem* mResourceSystem;
@@ -100,6 +103,19 @@ namespace MWGui
 
         MWRender::JiggleAutoRig::RetargetPreview mPreview;
         bool mHasPreview = false;
+        MWWorld::Ptr mNpcTarget;
+        unsigned int mTestView = 0;
+        unsigned int mTestMotion = 1;
+        MyGUI::TextBox* mFrontLabel;
+        MyGUI::Button* mViewButton;
+        MyGUI::Button* mMotionButton;
+        MWWorld::Ptr target() const;
+        bool readPreview(MWRender::JiggleAutoRig::RetargetPreview& preview) const;
+        bool validateNpcOutfit();
+        void updateTestControls();
+        void applyTestMotion();
+        void onViewClicked(MyGUI::Widget*);
+        void onMotionClicked(MyGUI::Widget*);
         bool mWalking = false;
         float mScale = 1.f;
         float mYCenter = 0.f;
