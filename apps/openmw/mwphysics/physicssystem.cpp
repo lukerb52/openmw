@@ -126,6 +126,9 @@ namespace MWPhysics
         // DynamicsWorld::updateSingleAabb.
         mCollisionWorld->setForceUpdateAllAabbs(false);
 
+        if (std::getenv("OPENMW_TRACE_ITEM_FLOORS"))
+            Log(Debug::Info) << "Item floor trace: enabled";
+
         // Check if a user decided to override a physics system FPS
         if (const char* env = getenv("OPENMW_PHYSICS_FPS"))
         {
@@ -443,7 +446,24 @@ namespace MWPhysics
             collisionType == CollisionType_World && !shapeInstance->isAnimated() ? mass : 0.f);
         mObjects.emplace(ptr.mRef, obj);
         if (obj->isDynamic())
+        {
             mDynamicObjects.emplace(ptr.mRef, obj.get());
+            if (std::getenv("OPENMW_TRACE_ITEM_FLOORS"))
+            {
+                const auto* body = obj->getCollisionObject();
+                btVector3 lower, upper;
+                body->getCollisionShape()->getAabb(body->getWorldTransform(), lower, upper);
+                const auto& center = body->getWorldTransform().getOrigin();
+                const osg::Vec3f above(center.x(), center.y(), upper.z() + 16);
+                const osg::Vec3f below(center.x(), center.y(), lower.z() - 128);
+                constexpr int mask = CollisionType_World | CollisionType_HeightMap | CollisionType_Door;
+                const auto actorFloor = castRay(above, below, { ptr }, {}, mask, CollisionType_Actor);
+                const auto itemFloor = castRay(above, below, { ptr }, {}, mask, CollisionType_Dynamic);
+                Log(Debug::Info) << "Item floor trace: registered " << ptr.getCellRef().getRefId().toDebugString()
+                                 << " boxBottomZ=" << lower.z() << " actorRay=" << actorFloor.mHit
+                                 << " itemRay=" << itemFloor.mHit << " itemHitZ=" << itemFloor.mHitPos.z();
+            }
+        }
 
         if (obj->isAnimated())
             mAnimatedObjects.emplace(obj.get(), false);
@@ -461,6 +481,28 @@ namespace MWPhysics
         auto pose = found->second->getDynamicBodyTransform(position);
         btVector3 min, max;
         shape->getAabb(pose, min, max);
+
+        static const bool traceDrops = std::getenv("OPENMW_TRACE_ITEM_FLOORS") != nullptr;
+        if (traceDrops)
+        {
+            // Compare against the rendered placement height rather than reporting unrelated geometry
+            // on a lower storey. Use the same floor categories for both queries.
+            constexpr int mask = CollisionType_World | CollisionType_HeightMap | CollisionType_Door;
+            auto above = position;
+            auto below = position;
+            above.z() = surfaceZ + 16.f;
+            below.z() = surfaceZ - 32.f;
+            const auto actorFloor = castRay(above, below, { ptr }, {}, mask, CollisionType_Actor);
+            const auto itemFloor = castRay(above, below, { ptr }, {}, mask, CollisionType_Dynamic);
+            auto log = Log(Debug::Info);
+            log << "Item floor trace: " << ptr.getCellRef().getRefId().toDebugString() << " renderZ=" << surfaceZ
+                << " initialBoxBottomZ=" << min.z() << " actorRay=" << actorFloor.mHit
+                << " itemRay=" << itemFloor.mHit;
+            if (actorFloor.mHit)
+                log << " actorHitZ=" << actorFloor.mHitPos.z();
+            if (itemFloor.mHit)
+                log << " itemHitZ=" << itemFloor.mHitPos.z() << " itemHitNormalZ=" << itemFloor.mHitNormal.z();
+        }
 
         struct Overlap : btCollisionWorld::ContactResultCallback
         {
@@ -516,8 +558,12 @@ namespace MWPhysics
 
             auto result = position;
             result.z() += static_cast<float>(pose.getOrigin().z() - originalZ);
+            if (traceDrops)
+                Log(Debug::Info) << "Item floor trace: cleared placement; box bottom Z=" << surfaceZ + lift;
             return result;
         }
+        if (traceDrops)
+            Log(Debug::Info) << "Item floor trace: no clear placement found; keeping original position";
         return position;
     }
 
@@ -829,9 +875,78 @@ namespace MWPhysics
                         object->applyBuoyancy(cell->getWaterLevel(), Constants::GravityConst * Constants::UnitsPerMeter);
                 }
             }
-            mTaskScheduler->stepDynamics(mPhysicsDt);
+            stepDynamicObjectsWithFloorSweep(mPhysicsDt);
             mDynamicsTimeAccum -= mPhysicsDt;
             collectItemContacts();
+        }
+    }
+
+    void PhysicsSystem::stepDynamicObjectsWithFloorSweep(float dt)
+    {
+        // Bullet's CCD sweeps an inscribed sphere. A long item can miss a ledge with that sphere
+        // even when the full box intersects it. Only check fast downward motion, and leave ordinary
+        // resting contacts and item-to-item response to the solver.
+        struct FloorHit final : btCollisionWorld::ClosestConvexResultCallback
+        {
+            FloorHit(const btVector3& from, const btVector3& to)
+                : ClosestConvexResultCallback(from, to)
+            {
+                m_collisionFilterGroup = CollisionType_Dynamic;
+                m_collisionFilterMask = CollisionType_World | CollisionType_HeightMap | CollisionType_Door;
+            }
+
+            bool needsCollision(btBroadphaseProxy* proxy) const override
+            {
+                const auto* object = static_cast<const btCollisionObject*>(proxy->m_clientObject);
+                return object->isStaticOrKinematicObject() && object->hasContactResponse()
+                    && ClosestConvexResultCallback::needsCollision(proxy);
+            }
+
+            btScalar addSingleResult(btCollisionWorld::LocalConvexResult& hit, bool normalInWorldSpace) override
+            {
+                const auto normal = normalInWorldSpace ? hit.m_hitNormalLocal
+                    : hit.m_hitCollisionObject->getWorldTransform().getBasis() * hit.m_hitNormalLocal;
+                if (normal.z() <= 0.5 || (m_convexToWorld - m_convexFromWorld).dot(normal) >= 0)
+                    return m_closestHitFraction;
+                return ClosestConvexResultCallback::addSingleResult(hit, normalInWorldSpace);
+            }
+        };
+
+        std::vector<std::pair<btRigidBody*, btTransform>> falling;
+        for (const auto& [_, object] : mDynamicObjects)
+        {
+            auto* body = btRigidBody::upcast(object->getCollisionObject());
+            // Gravity or a collision can start the fall during this step, even from rest.
+            if (body->isActive())
+                falling.emplace_back(body, body->getWorldTransform());
+        }
+        mTaskScheduler->stepDynamics(dt);
+        for (const auto& [body, from] : falling)
+        {
+            const btTransform to = body->getWorldTransform();
+            const auto delta = to.getOrigin() - from.getOrigin();
+            if (-delta.z() <= body->getCcdSweptSphereRadius())
+                continue;
+            const auto* shape = static_cast<const btConvexShape*>(body->getCollisionShape());
+            FloorHit hit(from.getOrigin(), to.getOrigin());
+            mTaskScheduler->convexSweepTest(shape, from, to, hit);
+            // If Bullet already kept the center above the contact plane, let its contact solver
+            // handle the item normally. Otherwise put the box back at the swept contact.
+            if (!hit.hasHit() || (to.getOrigin() - hit.m_hitPointWorld).dot(hit.m_hitNormalWorld) >= 0)
+                continue;
+
+            btTransform corrected;
+            corrected.setOrigin(from.getOrigin().lerp(to.getOrigin(), hit.m_closestHitFraction)
+                + hit.m_hitNormalWorld * 0.05);
+            corrected.setRotation(from.getRotation().slerp(to.getRotation(), hit.m_closestHitFraction));
+            body->setCenterOfMassTransform(corrected);
+            body->setInterpolationWorldTransform(corrected);
+            const auto velocity = body->getLinearVelocity();
+            const btScalar inwardSpeed = velocity.dot(hit.m_hitNormalWorld);
+            if (inwardSpeed < 0)
+                body->setLinearVelocity(velocity - hit.m_hitNormalWorld * inwardSpeed);
+            // Dynamics and this correction run before the scheduler launches actor workers.
+            mCollisionWorld->updateSingleAabb(body);
         }
     }
 

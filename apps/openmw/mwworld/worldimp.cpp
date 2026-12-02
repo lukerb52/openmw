@@ -2149,12 +2149,19 @@ namespace MWWorld
                 moveObject(object, pos.asVec3());
             }
         }
-        if (adjustPos && mPhysics->isDynamicObject(object))
+        if (adjustPos)
         {
-            const osg::Vec3f position = object.getRefData().getPosition().asVec3();
-            const osg::Vec3f adjusted = mPhysics->adjustDynamicDropPosition(object, position, surfaceZ);
-            if (adjusted != position)
-                moveObject(object, adjusted);
+            if (mPhysics->isDynamicObject(object))
+            {
+                const osg::Vec3f position = object.getRefData().getPosition().asVec3();
+                const osg::Vec3f adjusted = mPhysics->adjustDynamicDropPosition(object, position, surfaceZ);
+                if (adjusted != position)
+                    moveObject(object, adjusted);
+            }
+            else if (std::getenv("OPENMW_TRACE_ITEM_FLOORS"))
+                Log(Debug::Info) << "Item floor trace: placed without a dynamic body: "
+                                 << object.getCellRef().getRefId().toDebugString()
+                                 << " dynamicObjectsEnabled=" << Settings::physics().mEnableDynamicObjects.get();
         }
     }
 

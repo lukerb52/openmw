@@ -346,6 +346,7 @@ namespace MWPhysics
         std::set<std::pair<const MWWorld::LiveCellRefBase*, const MWWorld::LiveCellRefBase*>> mTouchingPairs;
         std::vector<ItemPhysicsContact> mPendingContacts;
         void collectItemContacts();
+        void stepDynamicObjectsWithFloorSweep(float dt);
 
         std::map<Object*, bool> mAnimatedObjects; // stores pointers to elements in mObjects
 
