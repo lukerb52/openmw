@@ -50,6 +50,7 @@
 #include "../mwworld/spellcaststate.hpp"
 
 #include "actorutil.hpp"
+#include "combat.hpp"
 #include "aicombataction.hpp"
 #include "creaturestats.hpp"
 #include "movement.hpp"
@@ -1110,6 +1111,13 @@ namespace MWMechanics
             if (mReadyToHit)
             {
                 charClass.hit(mPtr, mAttackStrength, attackType, mAttackVictim, mAttackHitPos, mAttackSuccess);
+                // Swatting only affects loose physics items, never actors, and only for melee/hand-to-hand.
+                const bool melee = mWeapon.isEmpty() || mWeapon.getType() != ESM::Weapon::sRecordId
+                    || MWMechanics::getWeaponType(mWeapon.get<ESM::Weapon>()->mBase->mData.mType)->mWeaponClass
+                        == ESM::WeaponType::Melee;
+                if (mPtr == getPlayer() && melee && mAttackVictim.isEmpty())
+                    MWBase::Environment::get().getWorld()->swatPhysicsItem(
+                        MWMechanics::getMeleeWeaponReach(mPtr, mWeapon), mAttackStrength);
                 mReadyToHit = false;
             }
         }

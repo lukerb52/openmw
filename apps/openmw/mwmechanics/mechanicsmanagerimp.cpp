@@ -974,6 +974,16 @@ namespace MWMechanics
         }
     }
 
+    void MechanicsManager::objectTampered(const MWWorld::Ptr& item, const MWWorld::Ptr& culprit)
+    {
+        if (item.isEmpty() || culprit.isEmpty() || culprit != getPlayer() || !item.isInCell())
+            return;
+        MWWorld::Ptr victim;
+        // commitCrime only reports when a witness actually notices (sneak, distance, line of sight).
+        if (isOwned(culprit, item, victim))
+            commitCrime(culprit, victim, OT_Trespassing, item.getCellRef().getFaction());
+    }
+
     std::vector<std::pair<ESM::RefId, int>> MechanicsManager::getStolenItemOwners(const ESM::RefId& itemid)
     {
         std::vector<std::pair<ESM::RefId, int>> result;

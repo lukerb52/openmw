@@ -132,6 +132,7 @@ namespace MWMechanics
             bool alarm = true) override;
         /// Utility to check if unlocking this object is illegal and calling commitCrime if so
         void unlockAttempted(const MWWorld::Ptr& ptr, const MWWorld::Ptr& item) override;
+        void objectTampered(const MWWorld::Ptr& item, const MWWorld::Ptr& culprit) override;
         /// Attempt sleeping in a bed. If this is illegal, call commitCrime.
         /// @return was it illegal, and someone saw you doing it? Also returns fail when enemies are nearby
         bool sleepInBed(const MWWorld::Ptr& ptr, const MWWorld::Ptr& bed) override;

@@ -106,17 +106,22 @@ namespace
         return ptr.getClass().getCorrectedModel(ptr);
     }
 
-    float dynamicItemMass(const MWWorld::Ptr& ptr)
+    float dynamicItemMass(const MWWorld::Ptr& ptr, bool promoteAuthored = false)
     {
         const auto& cls = ptr.getClass();
         const auto& settings = Settings::physics();
-        // Keep authored placements static; only newly dropped/spawned world references are eligible.
-        if (ptr.getCellRef().getRefNum().hasContentFile() || !cls.isItem(ptr) || cls.isGold(ptr))
+        if (!cls.isItem(ptr) || cls.isGold(ptr))
             return 0.f;
+
+        // Authored placements stay static until explicitly promoted, even with Equipment Drops enabled.
+        const bool authored = ptr.getCellRef().getRefNum().hasContentFile();
+        if (authored && (!settings.mEnableDynamicObjects || (!promoteAuthored && !ptr.getRefData().isDynamicItem())))
+            return 0.f;
+
         const auto type = ptr.getType();
-        if (!settings.mEnableDynamicObjects
-            && !(settings.mEnableEquipmentDrops && (type == ESM::Weapon::sRecordId || type == ESM::Armor::sRecordId
-                    || type == ESM::Clothing::sRecordId)))
+        const bool equipment
+            = type == ESM::Weapon::sRecordId || type == ESM::Armor::sRecordId || type == ESM::Clothing::sRecordId;
+        if (!settings.mEnableDynamicObjects && !(settings.mEnableEquipmentDrops && equipment))
             return 0.f;
         const float weight = cls.getWeight(ptr);
         return std::isfinite(weight) ? std::clamp(weight, 0.1f, 50.f) : 0.f;
@@ -348,6 +353,78 @@ namespace MWWorld
             setNodeRotation(ptr, mRendering, makeNodeRotation(ptr, RotationOrder::direct));
             reloadTerrain();
         }
+    }
+
+    bool Scene::ensureDynamicItem(const Ptr& ptr)
+    {
+        if (ptr.isEmpty() || !ptr.isInCell() || !isCellActive(*ptr.getCell()) || ptr.mRef->isDeleted()
+            || !ptr.getRefData().isEnabled() || !ptr.getRefData().getBaseNode() || ptr.getRefData().mPhysicsPostponed
+            || !ptr.getClass().isItem(ptr) || ptr.getClass().isGold(ptr))
+            return false;
+
+        const auto* object = mPhysics->getObject(ptr);
+        // Physics is keyed by the underlying ref, so reject a Ptr left behind by a cell move.
+        if (object && (!object->getPtr().isInCell() || object->getPtr().getCell() != ptr.getCell()))
+            return false;
+        if (object && object->isDynamic())
+            return true;
+
+        if (!ptr.getCellRef().getRefNum().hasContentFile())
+            return false;
+        const Ptr current = mWorld.getWorldModel().getPtr(ptr.getCellRef().getRefNum());
+        if (!current.isEmpty() && (current != ptr || !current.isInCell() || current.getCell() != ptr.getCell()))
+            return false;
+
+        if (object
+            && (object->isAnimated()
+                || object->getShapeInstance()->mVisualCollisionType != Resource::VisualCollisionType::None))
+            return false;
+        const float mass = dynamicItemMass(ptr, true);
+        if (mass <= 0.f)
+            return false;
+
+        const auto model = getModel(ptr);
+        if (model.empty())
+            return false;
+        const auto rotation
+            = isPagedRef(ptr) ? makeDirectNodeRotation(ptr) : ptr.getRefData().getBaseNode()->getAttitude();
+        if (!object)
+        {
+            // Most authored inventory items are rendered but have no collision body at all.
+            mPhysics->addObject(ptr, model, rotation, MWPhysics::CollisionType_World, mass);
+            if (!mPhysics->isDynamicObject(ptr))
+            {
+                mPhysics->remove(ptr); // Discard any static fallback; the item was render-only.
+                return false;
+            }
+        }
+        else
+        {
+            const bool solid = object->isSolid();
+            auto guard = mNavigator.makeUpdateGuard();
+            mNavigator.removeObject(DetourNavigator::ObjectId(object), guard.get());
+            mPhysics->remove(ptr);
+            mPhysics->addObject(ptr, model, rotation, MWPhysics::CollisionType_World, mass);
+            const bool promoted = mPhysics->isDynamicObject(ptr);
+            if (!promoted)
+            {
+                // Physics can decline the dynamic shape and leave a static body instead.
+                if (!mPhysics->getObject(ptr))
+                    ptr.getClass().insertObject(ptr, model, rotation, *mPhysics);
+                float lowestPoint = 0.f;
+                addObject(ptr, mWorld, *mPhysics, lowestPoint, false, mNavigator, guard.get());
+            }
+            if (!solid)
+                mPhysics->markAsNonSolid(ptr);
+            mNavigator.update(mWorld.getPlayerPtr().getRefData().getPosition().asVec3(), guard.get());
+            if (!promoted)
+                return false;
+        }
+
+        ptr.getRefData().setDynamicItem();
+        mRendering.pagingBlacklistObject(ptr.getType(), ptr);
+        removeFromPagedRefs(ptr);
+        return true;
     }
 
     bool Scene::isPagedRef(const Ptr& ptr) const

@@ -625,6 +625,23 @@ namespace MWLua
         });
     }
 
+    void LuaManager::objectPhysicsCollision(const MWWorld::Ptr& object, const MWWorld::Ptr& other,
+        const osg::Vec3f& position, const osg::Vec3f& normal, float impulse)
+    {
+        // Only items that carry local scripts can receive it; skip the serialization otherwise.
+        if (object.isEmpty() || !object.getRefData().getLuaScripts())
+            return;
+        mLua.protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            if (!other.isEmpty())
+                data["other"] = LObject(other);
+            data["position"] = position;
+            data["normal"] = normal;
+            data["impulse"] = impulse;
+            sendLocalEvent(object, "NativePhysicsCollision", data);
+        });
+    }
+
     void LuaManager::objectAddedToScene(const MWWorld::Ptr& ptr)
     {
         mObjectLists.objectAddedToScene(ptr); // assigns generated RefNum if it is not set yet.

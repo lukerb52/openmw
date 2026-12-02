@@ -4,9 +4,11 @@
 #include "rotationflags.hpp"
 
 #include <deque>
+#include <optional>
 #include <set>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include <components/misc/rng.hpp>
@@ -260,6 +262,32 @@ namespace MWBase
         virtual float getDistanceToFocusObject() = 0;
 
         virtual float getMaxActivationDistance() const = 0;
+
+        // Native object physics interaction (player hands, melee, scripts). All require Dynamic Objects.
+        /// Grabs the item in the crosshair; true if the player is now holding something.
+        virtual bool beginObjectGrab() { return false; }
+        virtual bool isObjectGrabbed() const { return false; }
+        /// Drops the held item, or throws it forward when throwObject is set.
+        virtual void endObjectGrab(bool throwObject) {}
+        /// Knocks the physics item in front of the player away; strength is the 0..1 attack charge.
+        virtual bool swatPhysicsItem(float reach, float strength) { return false; }
+        /// Promotes the item if needed and applies an impulse; culprit is charged if a witness notices.
+        virtual bool applyItemPhysicsImpulse(
+            const MWWorld::Ptr& item, const osg::Vec3f& impulse, const MWWorld::Ptr& culprit)
+        {
+            return false;
+        }
+        /// Velocity, sleeping, mass, bounce of an item that currently has a physics body.
+        virtual std::optional<std::tuple<osg::Vec3f, bool, float, float>> getItemPhysicsState(
+            const MWWorld::Ptr& item) const
+        {
+            return std::nullopt;
+        }
+        virtual bool setItemPhysicsProperties(
+            const MWWorld::Ptr& item, std::optional<float> mass, std::optional<float> bounce)
+        {
+            return false;
+        }
 
         virtual void adjustPosition(const MWWorld::Ptr& ptr, bool force) = 0;
         ///< Adjust position after load to be on ground. Must be called after model load.

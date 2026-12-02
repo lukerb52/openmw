@@ -49,6 +49,8 @@ namespace MWInput
         osg::ref_ptr<osgViewer::ScreenCaptureHandler> mScreenCaptureHandler;
 
         float mTimeIdle;
+        bool mUseHeldLastFrame = false;
+        bool mSuppressAttackUntilRelease = false;
     };
 }
 #endif

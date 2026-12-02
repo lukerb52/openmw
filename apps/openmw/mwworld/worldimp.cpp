@@ -882,6 +882,121 @@ namespace MWWorld
         addContainerScripts(getPlayerPtr(), getPlayerPtr().getCell());
     }
 
+    bool World::isLiveDynamicItem(const MWWorld::Ptr& item) const
+    {
+        return !item.isEmpty() && item.isInCell() && item.getRefData().isEnabled() && item.getCellRef().getCount() > 0
+            && mPhysics->isDynamicObject(item);
+    }
+
+    bool World::applyItemPhysicsImpulse(const MWWorld::Ptr& item, const osg::Vec3f& impulse, const MWWorld::Ptr& culprit)
+    {
+        const bool valid = std::isfinite(impulse.x()) && std::isfinite(impulse.y()) && std::isfinite(impulse.z());
+        if (!valid || item.isEmpty() || !item.getClass().isItem(item) || !mWorldScene->ensureDynamicItem(item))
+            return false;
+        mPhysics->applyObjectImpulse(item, impulse);
+        if (!culprit.isEmpty())
+            MWBase::Environment::get().getMechanicsManager()->objectTampered(item, culprit);
+        return true;
+    }
+
+    std::optional<std::tuple<osg::Vec3f, bool, float, float>> World::getItemPhysicsState(
+        const MWWorld::Ptr& item) const
+    {
+        return item.isEmpty() ? std::nullopt : mPhysics->getItemPhysicsState(item);
+    }
+
+    bool World::setItemPhysicsProperties(
+        const MWWorld::Ptr& item, std::optional<float> mass, std::optional<float> bounce)
+    {
+        if (item.isEmpty() || !item.getClass().isItem(item) || !mWorldScene->ensureDynamicItem(item))
+            return false;
+        return mPhysics->setItemPhysicsProperties(item, mass, bounce);
+    }
+
+    bool World::beginObjectGrab()
+    {
+        if (!mGrabbedItem.isEmpty())
+            return true;
+        const MWWorld::Ptr player = getPlayerPtr();
+        const MWWorld::Ptr item = getFocusObject(getMaxActivationDistance(), true);
+        if (item.isEmpty() || !item.getClass().isItem(item) || mDistanceToFocusObject < 0)
+            return false;
+        if (!mWorldScene->ensureDynamicItem(item))
+            return false;
+        mGrabbedItem = item;
+        // Hold it roughly where it was picked up, but never inside the player or out of reach.
+        mGrabDistance = std::clamp(mDistanceToFocusObject, 60.f, getMaxActivationDistance());
+        MWBase::Environment::get().getMechanicsManager()->objectTampered(item, player);
+        updateObjectGrab();
+        return !mGrabbedItem.isEmpty();
+    }
+
+    void World::updateObjectGrab()
+    {
+        if (mGrabbedItem.isEmpty())
+            return;
+        const MWWorld::Ptr player = getPlayerPtr();
+        // Re-resolve by RefNum: crossing a cell border gives the reference a new live object.
+        if (const ESM::RefNum refNum = mGrabbedItem.getCellRef().getRefNum(); refNum.isSet())
+            if (const MWWorld::Ptr current = mWorldModel.getPtr(refNum); !current.isEmpty())
+                mGrabbedItem = current;
+        const auto* stats = &player.getClass().getCreatureStats(player);
+        if (!isLiveDynamicItem(mGrabbedItem) || stats->isDead() || stats->getKnockedDown()
+            || mGrabbedItem.getCell() == nullptr
+            || (mGrabbedItem.getRefData().getPosition().asVec3() - player.getRefData().getPosition().asVec3()).length()
+                > getMaxActivationDistance() * 3)
+        {
+            endObjectGrab(false);
+            return;
+        }
+        const MWRender::Camera* camera = mRendering->getCamera();
+        const osg::Vec3f eye = camera->getPosition();
+        const osg::Vec3f forward = camera->getOrient() * osg::Vec3f(0, 1, 0);
+        mPhysics->setObjectGrabTarget(mGrabbedItem, eye + forward * (mGrabDistance + camera->getCameraDistance()));
+    }
+
+    void World::endObjectGrab(bool throwObject)
+    {
+        if (mGrabbedItem.isEmpty())
+            return;
+        const MWWorld::Ptr item = mGrabbedItem;
+        mGrabbedItem = MWWorld::Ptr();
+        mPhysics->clearObjectGrabTarget();
+        if (!throwObject || !isLiveDynamicItem(item))
+            return;
+        const MWWorld::Ptr player = getPlayerPtr();
+        const osg::Vec3f forward = mRendering->getCamera()->getOrient() * osg::Vec3f(0, 1, 0);
+        // Strength sets launch speed; mass scales the impulse so light and heavy items fly comparably.
+        const float strength = player.getClass().getCreatureStats(player).getAttribute(ESM::Attribute::Strength)
+                                   .getModified();
+        const float speed = std::clamp(400.f + strength * 6.f, 400.f, 1200.f);
+        const auto state = mPhysics->getItemPhysicsState(item);
+        const float mass = state ? std::get<2>(*state) : 1.f;
+        mPhysics->applyObjectImpulse(item, (forward + osg::Vec3f(0, 0, 0.15f)) * speed * mass);
+    }
+
+    bool World::swatPhysicsItem(float reach, float strength)
+    {
+        if (!Settings::physics().mEnableDynamicObjects)
+            return false;
+        const MWWorld::Ptr player = getPlayerPtr();
+        const MWWorld::Ptr item = getFocusObject(reach, true);
+        if (item.isEmpty() || !item.getClass().isItem(item) || item == mGrabbedItem || mDistanceToFocusObject < 0
+            || mDistanceToFocusObject > reach)
+            return false;
+        if (!mWorldScene->ensureDynamicItem(item))
+            return false;
+        const osg::Vec3f forward = mRendering->getCamera()->getOrient() * osg::Vec3f(0, 1, 0);
+        const auto state = mPhysics->getItemPhysicsState(item);
+        const float mass = state ? std::get<2>(*state) : 1.f;
+        const float speed = 250.f + 550.f * std::clamp(strength, 0.f, 1.f);
+        mPhysics->applyObjectImpulse(item, (forward + osg::Vec3f(0, 0, 0.25f)) * speed * mass,
+            osg::Vec3f(Misc::Rng::rollClosedProbability() - 0.5f, Misc::Rng::rollClosedProbability() - 0.5f, 0.f)
+                * 40.f * mass);
+        MWBase::Environment::get().getMechanicsManager()->objectTampered(item, player);
+        return true;
+    }
+
     float World::getMaxActivationDistance() const
     {
         if (mActivationDistanceOverride >= 0)
@@ -1377,6 +1492,10 @@ namespace MWWorld
         mProjectileManager->processHits();
         mDiscardMovements = false;
         mPhysics->moveActors();
+        updateObjectGrab();
+        for (const auto& contact : mPhysics->takeItemPhysicsContacts())
+            MWBase::Environment::get().getLuaManager()->objectPhysicsCollision(
+                contact.mObjectA, contact.mObjectB, contact.mPosition, contact.mNormal, contact.mImpulse);
         mPhysics->moveDynamicObjects([this](const Ptr& ptr, const osg::Vec3f& position, const osg::Quat& rotation) {
             if (!ptr.getRefData().getBaseNode() || !ptr.getRefData().isEnabled() || !ptr.getCellRef().getCount())
                 return;
@@ -2009,6 +2128,7 @@ namespace MWWorld
             addContainerScripts(object, &cell);
         }
 
+        const float surfaceZ = object.getRefData().getPosition().asVec3().z();
         if (!object.getClass().isActor() && adjustPos && object.getRefData().getBaseNode())
         {
             // Adjust position so the location we wanted ends up in the middle of the object bounding box
@@ -2028,6 +2148,13 @@ namespace MWWorld
                 pos.pos[2] -= adjust.z();
                 moveObject(object, pos.asVec3());
             }
+        }
+        if (adjustPos && mPhysics->isDynamicObject(object))
+        {
+            const osg::Vec3f position = object.getRefData().getPosition().asVec3();
+            const osg::Vec3f adjusted = mPhysics->adjustDynamicDropPosition(object, position, surfaceZ);
+            if (adjusted != position)
+                moveObject(object, adjusted);
         }
     }
 
@@ -2095,16 +2222,6 @@ namespace MWWorld
         // copy the object and set its count
         Ptr dropped
             = copy ? copyObjectToCell(object, cell, pos, amount, true) : moveObjectToCell(object, cell, pos, true);
-
-        if (mPhysics->isDynamicObject(dropped))
-        {
-            // Start clear of the support surface while preserving vanilla placement for static items.
-            const osg::Vec3f at = dropped.getRefData().getPosition().asVec3();
-            const osg::Vec3f raised = at + osg::Vec3f(0.f, 0.f, 16.f);
-            const auto ceiling = mPhysics->castRay(at + osg::Vec3f(0.f, 0.f, 1.f), raised, { actor, dropped });
-            if (!ceiling.mHit)
-                dropped = moveObject(dropped, raised);
-        }
 
         if (actor == mPlayer->getPlayer()) // Only call if dropped by player
             PCDropped(dropped);

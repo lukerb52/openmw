@@ -186,6 +186,10 @@ namespace MWWorld
         void removeObjectFromScene(const Ptr& ptr, bool keepActive = false);
         ///< Remove an object from the scene, but not from the world model.
 
+        /// Returns true only if an active world item has native dynamic collision after this call.
+        /// With Dynamic Objects enabled, attempts to promote authored items in place.
+        bool ensureDynamicItem(const Ptr& ptr);
+
         void addPostponedPhysicsObjects();
 
         void removeFromPagedRefs(const Ptr& ptr);

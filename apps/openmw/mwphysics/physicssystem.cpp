@@ -1,6 +1,8 @@
 #include "physicssystem.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -447,6 +449,78 @@ namespace MWPhysics
             mAnimatedObjects.emplace(obj.get(), false);
     }
 
+    osg::Vec3f PhysicsSystem::adjustDynamicDropPosition(
+        const MWWorld::ConstPtr& ptr, const osg::Vec3f& position, float surfaceZ) const
+    {
+        const auto found = mDynamicObjects.find(ptr.mRef);
+        if (found == mDynamicObjects.end())
+            return position;
+
+        auto* body = found->second->getCollisionObject();
+        auto* shape = body->getCollisionShape();
+        auto pose = found->second->getDynamicBodyTransform(position);
+        btVector3 min, max;
+        shape->getAabb(pose, min, max);
+
+        struct Overlap : btCollisionWorld::ContactResultCallback
+        {
+            Overlap(const btCollisionObject* ignore, const btCollisionObject* probe)
+                : mIgnore(ignore)
+                , mProbe(probe)
+            {
+            }
+
+            bool needsCollision(btBroadphaseProxy* proxy) const override
+            {
+                return proxy->m_clientObject != mIgnore && ContactResultCallback::needsCollision(proxy);
+            }
+
+            btScalar addSingleResult(btManifoldPoint& point, const btCollisionObjectWrapper* first, int, int,
+                const btCollisionObjectWrapper*, int, int) override
+            {
+                if (point.getDistance() < 0)
+                {
+                    mPenetrating = true;
+                    const auto normal = first->getCollisionObject() == mProbe ? point.m_normalWorldOnB
+                                                                              : -point.m_normalWorldOnB;
+                    mBlockedAbove |= normal.z() < -0.5;
+                }
+                return 0;
+            }
+
+            const btCollisionObject* mIgnore;
+            const btCollisionObject* mProbe;
+            bool mPenetrating = false;
+            bool mBlockedAbove = false;
+        };
+
+        // Use a temporary probe so we never move the registered rigid body during the query.
+        // The dynamic group lets static geometry and terrain accept the probe, without testing the item itself.
+        btCollisionObject probe;
+        probe.setCollisionShape(shape);
+        constexpr int mask = CollisionType_World | CollisionType_HeightMap | CollisionType_Door;
+        const btScalar originalZ = pose.getOrigin().z();
+        const btScalar baseZ = originalZ + surfaceZ - min.z();
+        for (const btScalar lift : { 0.5f, 1.f, 2.f, 4.f, 8.f, 16.f, 32.f })
+        {
+            pose.getOrigin().setZ(baseZ + lift);
+            probe.setWorldTransform(pose);
+            Overlap overlap(body, &probe);
+            overlap.m_collisionFilterGroup = CollisionType_Dynamic;
+            overlap.m_collisionFilterMask = mask;
+            mTaskScheduler->contactTest(&probe, overlap);
+            if (overlap.mBlockedAbove)
+                break;
+            if (overlap.mPenetrating)
+                continue;
+
+            auto result = position;
+            result.z() += static_cast<float>(pose.getOrigin().z() - originalZ);
+            return result;
+        }
+        return position;
+    }
+
     bool PhysicsSystem::isDynamicObject(const MWWorld::ConstPtr& ptr) const
     {
         return mDynamicObjects.contains(ptr.mRef);
@@ -466,6 +540,8 @@ namespace MWPhysics
     {
         if (auto foundObject = mObjects.find(ptr.mRef); foundObject != mObjects.end())
         {
+            if (mGrabbedObject == ptr.mRef)
+                mGrabbedObject = nullptr;
             mAnimatedObjects.erase(foundObject->second.get());
             mDynamicObjects.erase(ptr.mRef);
 
@@ -730,8 +806,20 @@ namespace MWPhysics
             return;
 
         mTaskScheduler->prepareDynamics();
+        for (const auto& [_, object] : mDynamicObjects)
+            object->applyPendingProperties();
+        Object* grabbed = nullptr;
+        if (mGrabbedObject)
+        {
+            if (const auto found = mDynamicObjects.find(mGrabbedObject); found != mDynamicObjects.end())
+                grabbed = found->second;
+            else
+                mGrabbedObject = nullptr;
+        }
         for (int step = 0; step < maxSteps && mDynamicsTimeAccum >= mPhysicsDt; ++step)
         {
+            if (grabbed)
+                grabbed->driveTowards(mGrabTarget, mPhysicsDt);
             if (Settings::physics().mEnableBuoyancy)
             {
                 for (const auto& [_, object] : mDynamicObjects)
@@ -743,7 +831,118 @@ namespace MWPhysics
             }
             mTaskScheduler->stepDynamics(mPhysicsDt);
             mDynamicsTimeAccum -= mPhysicsDt;
+            collectItemContacts();
         }
+    }
+
+    void PhysicsSystem::collectItemContacts()
+    {
+        // Runs on the main thread right after a dynamics step, while no worker touches the world.
+        constexpr std::size_t maxPending = 256; // nobody draining must not grow memory without bound
+        decltype(mTouchingPairs) touching;
+        btDispatcher* dispatcher = mCollisionWorld->getDispatcher();
+        for (int i = 0, n = dispatcher->getNumManifolds(); i < n; ++i)
+        {
+            const btPersistentManifold* manifold = dispatcher->getManifoldByIndexInternal(i);
+            if (manifold->getNumContacts() == 0)
+                continue;
+            const btCollisionObject* a = manifold->getBody0();
+            const btCollisionObject* b = manifold->getBody1();
+            const auto isItem = [](const btCollisionObject* o) {
+                const auto* body = btRigidBody::upcast(o);
+                return body && !body->isStaticOrKinematicObject();
+            };
+            if (!isItem(a) && !isItem(b))
+                continue;
+            auto* holderA = static_cast<PtrHolder*>(a->getUserPointer());
+            auto* holderB = static_cast<PtrHolder*>(b->getUserPointer());
+            // An item is always first; terrain and water have no reference, so B may be empty.
+            if (!isItem(a) || !holderA)
+            {
+                std::swap(a, b);
+                std::swap(holderA, holderB);
+            }
+            if (!holderA)
+                continue;
+            const MWWorld::Ptr ptrA = holderA->getPtr();
+            const MWWorld::Ptr ptrB = holderB ? holderB->getPtr() : MWWorld::Ptr();
+            const auto key = std::minmax(ptrA.mRef, ptrB.mRef, std::less<>());
+            if (!touching.insert(key).second || mTouchingPairs.contains(key))
+                continue;
+
+            // New contact this step: report the strongest point so the impulse reflects the actual hit.
+            int strongest = 0;
+            for (int p = 1; p < manifold->getNumContacts(); ++p)
+                if (manifold->getContactPoint(p).getAppliedImpulse()
+                    > manifold->getContactPoint(strongest).getAppliedImpulse())
+                    strongest = p;
+            const btManifoldPoint& point = manifold->getContactPoint(strongest);
+            // Bullet's normal points from body1 to body0; flip it when we swapped so it points B -> A.
+            const bool swapped = a != manifold->getBody0();
+            const btVector3 normal = swapped ? -point.m_normalWorldOnB : point.m_normalWorldOnB;
+            if (mPendingContacts.size() < maxPending)
+                mPendingContacts.push_back({ ptrA, ptrB, Misc::Convert::toOsg(point.getPositionWorldOnA()),
+                    Misc::Convert::toOsg(normal), static_cast<float>(point.getAppliedImpulse()) });
+        }
+        mTouchingPairs = std::move(touching);
+    }
+
+    std::vector<ItemPhysicsContact> PhysicsSystem::takeItemPhysicsContacts()
+    {
+        // Drop events whose references were removed after the step that produced them.
+        std::vector<ItemPhysicsContact> result;
+        for (auto& contact : mPendingContacts)
+            if (mObjects.contains(contact.mObjectA.mRef))
+                result.push_back(std::move(contact));
+        mPendingContacts.clear();
+        return result;
+    }
+
+    void PhysicsSystem::setObjectGrabTarget(const MWWorld::Ptr& ptr, const osg::Vec3f& target)
+    {
+        const bool valid = std::isfinite(target.x()) && std::isfinite(target.y()) && std::isfinite(target.z());
+        if (ptr.isEmpty() || !valid || !mDynamicObjects.contains(ptr.mRef))
+        {
+            clearObjectGrabTarget();
+            return;
+        }
+        if (mGrabbedObject && mGrabbedObject != ptr.mRef)
+            clearObjectGrabTarget();
+        mGrabbedObject = ptr.mRef;
+        mGrabTarget = target;
+    }
+
+    void PhysicsSystem::clearObjectGrabTarget()
+    {
+        if (const auto found = mDynamicObjects.find(mGrabbedObject); found != mDynamicObjects.end())
+            found->second->stopDriving();
+        mGrabbedObject = nullptr;
+    }
+
+    std::optional<std::tuple<osg::Vec3f, bool, float, float>> PhysicsSystem::getItemPhysicsState(
+        const MWWorld::Ptr& ptr) const
+    {
+        // Dynamics only step on the main thread with the workers idle, so reading here is race-free.
+        const auto found = mDynamicObjects.find(ptr.mRef);
+        if (found == mDynamicObjects.end())
+            return std::nullopt;
+        const Object& object = *found->second;
+        return std::make_tuple(
+            object.getLinearVelocity(), object.isSleeping(), object.getDynamicMass(), object.getBounce());
+    }
+
+    bool PhysicsSystem::setItemPhysicsProperties(
+        const MWWorld::Ptr& ptr, std::optional<float> mass, std::optional<float> bounce)
+    {
+        const auto found = mDynamicObjects.find(ptr.mRef);
+        if (found == mDynamicObjects.end())
+            return false;
+        if (mass && !(std::isfinite(*mass) && *mass > 0.f))
+            return false;
+        if (bounce && !(std::isfinite(*bounce) && *bounce >= 0.f && *bounce <= 1.f))
+            return false;
+        found->second->setPendingProperties(mass, bounce);
+        return true;
     }
 
     void PhysicsSystem::moveDynamicObjects(

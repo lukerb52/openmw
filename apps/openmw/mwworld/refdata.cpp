@@ -19,7 +19,8 @@ namespace
         Flag_SuppressActivate = 1, // If set, activation will be suppressed and redirected to the OnActivate flag, which
                                    // can then be handled by a script.
         Flag_OnActivate = 2,
-        Flag_ActivationBuffered = 4
+        Flag_ActivationBuffered = 4,
+        Flag_DynamicItem = 8
     };
 }
 
@@ -272,6 +273,17 @@ namespace MWWorld
     bool RefData::hasChanged() const
     {
         return mChanged || !mAnimationState.empty();
+    }
+
+    bool RefData::isDynamicItem() const
+    {
+        return (mFlags & Flag_DynamicItem) != 0;
+    }
+
+    void RefData::setDynamicItem()
+    {
+        mFlags |= Flag_DynamicItem;
+        mChanged = true;
     }
 
     bool RefData::activateByScript()

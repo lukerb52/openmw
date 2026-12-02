@@ -103,6 +103,10 @@ namespace MWWorld
         std::unique_ptr<DetourNavigator::Navigator> mNavigator;
         std::unique_ptr<MWRender::RenderingManager> mRendering;
         std::unique_ptr<MWWorld::Scene> mWorldScene;
+        MWWorld::Ptr mGrabbedItem; // item held by the player, kept in sync across cell moves
+        float mGrabDistance = 0.f;
+        void updateObjectGrab();
+        bool isLiveDynamicItem(const MWWorld::Ptr& item) const;
         std::unique_ptr<MWWorld::WeatherManager> mWeatherManager;
         std::unique_ptr<MWWorld::DateTimeManager> mTimeManager;
         std::unique_ptr<ProjectileManager> mProjectileManager;
@@ -387,6 +391,17 @@ namespace MWWorld
         /// obstructed).
 
         float getMaxActivationDistance() const override;
+
+        bool beginObjectGrab() override;
+        bool isObjectGrabbed() const override { return !mGrabbedItem.isEmpty(); }
+        void endObjectGrab(bool throwObject) override;
+        bool swatPhysicsItem(float reach, float strength) override;
+        bool applyItemPhysicsImpulse(
+            const MWWorld::Ptr& item, const osg::Vec3f& impulse, const MWWorld::Ptr& culprit) override;
+        std::optional<std::tuple<osg::Vec3f, bool, float, float>> getItemPhysicsState(
+            const MWWorld::Ptr& item) const override;
+        bool setItemPhysicsProperties(
+            const MWWorld::Ptr& item, std::optional<float> mass, std::optional<float> bounce) override;
 
         void queueMovement(const Ptr& ptr, const osg::Vec3f& velocity) override;
         ///< Queues movement for \a ptr (in local space), to be applied in the next call to

@@ -7,7 +7,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 
@@ -60,6 +62,15 @@ namespace MWPhysics
     enum ScriptedCollisionType : char;
 
     using ActorMap = std::unordered_map<const MWWorld::LiveCellRefBase*, std::shared_ptr<Actor>>;
+
+    struct ItemPhysicsContact
+    {
+        MWWorld::Ptr mObjectA;
+        MWWorld::Ptr mObjectB;
+        osg::Vec3f mPosition;
+        osg::Vec3f mNormal; // Points from B toward A.
+        float mImpulse; // Normal impulse at the reported point.
+    };
 
     struct ContactPoint
     {
@@ -165,6 +176,22 @@ namespace MWPhysics
         void addObject(const MWWorld::Ptr& ptr, VFS::Path::NormalizedView mesh, osg::Quat rotation,
             int collisionType = CollisionType_World, float mass = 0.f);
         bool isDynamicObject(const MWWorld::ConstPtr& ptr) const;
+
+        // Main-thread API. Drives the reference origin (not the center of mass) toward a world-space point.
+        // Only one item can be held; a missing/non-dynamic item or invalid target clears the grab.
+        void setObjectGrabTarget(const MWWorld::Ptr& ptr, const osg::Vec3f& target);
+        void clearObjectGrabTarget();
+
+        // Last completed physics step (or initial state): linear velocity, sleeping, mass, restitution.
+        std::optional<std::tuple<osg::Vec3f, bool, float, float>> getItemPhysicsState(const MWWorld::Ptr& ptr) const;
+        // Queues provided fields for the next step. Mass must be finite and positive, bounce must be in [0, 1].
+        // Returns false without queuing either field if the item or either value is invalid.
+        bool setItemPhysicsProperties(const MWWorld::Ptr& ptr, std::optional<float> mass, std::optional<float> bounce);
+
+        // Drains pending contact-begin events between live references (at least one dynamic item).
+        std::vector<ItemPhysicsContact> takeItemPhysicsContacts();
+        osg::Vec3f adjustDynamicDropPosition(
+            const MWWorld::ConstPtr& ptr, const osg::Vec3f& position, float surfaceZ) const;
         void applyObjectImpulse(const MWWorld::Ptr& ptr, const osg::Vec3f& impulse, const osg::Vec3f& torque = {});
         void moveDynamicObjects(const std::function<void(const MWWorld::Ptr&, const osg::Vec3f&, const osg::Quat&)>& move);
         void addActor(const MWWorld::Ptr& ptr, VFS::Path::NormalizedView mesh);
@@ -313,6 +340,12 @@ namespace MWPhysics
         ObjectMap mObjects;
         std::unordered_map<const MWWorld::LiveCellRefBase*, Object*> mDynamicObjects;
         float mDynamicsTimeAccum = 0.f;
+        const MWWorld::LiveCellRefBase* mGrabbedObject = nullptr;
+        osg::Vec3f mGrabTarget;
+        // Ref pairs touching at the end of the last step (smaller pointer first), for begin-only reporting.
+        std::set<std::pair<const MWWorld::LiveCellRefBase*, const MWWorld::LiveCellRefBase*>> mTouchingPairs;
+        std::vector<ItemPhysicsContact> mPendingContacts;
+        void collectItemContacts();
 
         std::map<Object*, bool> mAnimatedObjects; // stores pointers to elements in mObjects
 

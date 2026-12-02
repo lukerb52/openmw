@@ -67,6 +67,7 @@ namespace MWInput
         A_ZoomOut = 49,
 
         A_TogglePostProcessorHUD = 50,
+        A_GrabObject = 51,
 
         A_Last // Marker for the last item
     };

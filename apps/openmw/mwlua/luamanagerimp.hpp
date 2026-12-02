@@ -107,6 +107,8 @@ namespace MWLua
             mEngineEvents.addToQueue(EngineEvents::OnNewExterior{ cell });
         }
         void objectTeleported(const MWWorld::Ptr& ptr) override;
+        void objectPhysicsCollision(const MWWorld::Ptr& object, const MWWorld::Ptr& other, const osg::Vec3f& position,
+            const osg::Vec3f& normal, float impulse) override;
         void questUpdated(const ESM::RefId& questId, int stage) override;
         void uiModeChanged(const MWWorld::Ptr& arg) override;
         void actorDied(const MWWorld::Ptr& actor) override;

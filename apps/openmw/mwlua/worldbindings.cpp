@@ -17,7 +17,11 @@
 #include <components/esm3/loadstat.hpp>
 #include <components/esm3/loadweap.hpp>
 #include <components/lua/luastate.hpp>
+#include <components/lua/utilpackage.hpp>
 #include <components/misc/finitevalues.hpp>
+
+#include <cmath>
+#include <optional>
 
 #include "../mwbase/environment.hpp"
 #include "../mwbase/mechanicsmanager.hpp"
@@ -161,6 +165,45 @@ namespace MWLua
         addWorldTimeBindings(api, context);
         addCellGetters(api, context);
         api["mwscript"] = initMWScriptBindings(context);
+
+        // Native rigid-body physics for loose items (requires the Dynamic Objects option).
+        Misc::NotNullPtr<MWBase::World> world = MWBase::Environment::get().getWorld();
+        sol::table physics(context.mLua->unsafeState(), sol::create);
+        physics["applyImpulse"] = [context, world](
+                                       const GObject& item, const osg::Vec3f& impulse, sol::optional<GObject> culprit) {
+            context.mLuaManager->addAction(
+                [world, item, impulse, culprit] {
+                    world->applyItemPhysicsImpulse(
+                        item.ptr(), impulse, culprit ? culprit->ptr() : MWWorld::Ptr());
+                },
+                "physics.applyImpulse");
+        };
+        physics["getState"] = [world](sol::this_state state, const GObject& item) -> sol::object {
+            const auto result = world->getItemPhysicsState(item.ptr());
+            if (!result)
+                return sol::nil;
+            const auto& [velocity, sleeping, mass, bounce] = *result;
+            sol::table out(state, sol::create);
+            out["velocity"] = velocity;
+            out["sleeping"] = sleeping;
+            out["mass"] = mass;
+            out["bounce"] = bounce;
+            return out;
+        };
+        physics["setProperties"] = [context, world](const GObject& item, const sol::table& props) {
+            const sol::optional<float> mass = props["mass"];
+            const sol::optional<float> bounce = props["bounce"];
+            if (mass && !(std::isfinite(*mass) && *mass > 0.f))
+                throw std::runtime_error("mass must be a finite number greater than 0");
+            if (bounce && !(std::isfinite(*bounce) && *bounce >= 0.f && *bounce <= 1.f))
+                throw std::runtime_error("bounce must be between 0 and 1");
+            const std::optional<float> m = mass ? std::optional<float>(*mass) : std::nullopt;
+            const std::optional<float> b = bounce ? std::optional<float>(*bounce) : std::nullopt;
+            context.mLuaManager->addAction(
+                [world, item, m, b] { world->setItemPhysicsProperties(item.ptr(), m, b); },
+                "physics.setProperties");
+        };
+        api["physics"] = LuaUtil::makeReadOnly(physics);
 
         ObjectLists* objectLists = context.mObjectLists;
         api["activeActors"] = GObjectList{ objectLists->getActorsInScene() };

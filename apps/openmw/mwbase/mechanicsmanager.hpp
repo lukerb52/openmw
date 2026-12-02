@@ -148,6 +148,9 @@ namespace MWBase
             = 0;
         /// Utility to check if unlocking this object is illegal and calling commitCrime if so
         virtual void unlockAttempted(const MWWorld::Ptr& ptr, const MWWorld::Ptr& item) = 0;
+        /// Physically disturbing (grabbing, hitting, pushing) an owned item in the world. Reported as
+        /// trespassing only if a witness notices; only the player can be charged.
+        virtual void objectTampered(const MWWorld::Ptr& item, const MWWorld::Ptr& culprit) = 0;
         /// Attempt sleeping in a bed. If this is illegal, call commitCrime.
         /// @return was it illegal, and someone saw you doing it?
         virtual bool sleepInBed(const MWWorld::Ptr& ptr, const MWWorld::Ptr& bed) = 0;

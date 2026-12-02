@@ -48,6 +48,33 @@ namespace MWInput
         }
         else
             mTimeIdle += dt;
+
+        // Grab Object: hold to carry, release to drop, press attack while carrying to throw.
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const bool grabHeld = mBindingsManager->actionIsActive(A_GrabObject);
+        const bool useHeld = mBindingsManager->actionIsActive(A_Use);
+        const bool canAct = !MWBase::Environment::get().getWindowManager()->isGuiMode()
+            && MWBase::Environment::get().getInputManager()->getControlSwitch("playercontrols");
+        if (world->isObjectGrabbed())
+        {
+            if (!canAct || !grabHeld)
+                world->endObjectGrab(false);
+            else if (useHeld && !mUseHeldLastFrame)
+            {
+                world->endObjectGrab(true);
+                mSuppressAttackUntilRelease = true;
+            }
+        }
+        // The throw press must not also start a weapon swing; keep the player from attacking until
+        // the attack button is let go.
+        if (mSuppressAttackUntilRelease)
+        {
+            if (useHeld)
+                MWMechanics::getPlayer().getClass().getCreatureStats(MWMechanics::getPlayer()).setAttackingOrSpell(false);
+            else
+                mSuppressAttackUntilRelease = false;
+        }
+        mUseHeldLastFrame = useHeld;
     }
 
     void ActionManager::resetIdleTime()
@@ -123,6 +150,10 @@ namespace MWInput
                 break;
             case A_TogglePostProcessorHUD:
                 windowManager->togglePostProcessorHud();
+                break;
+            case A_GrabObject:
+                if (!windowManager->isGuiMode() && inputManager->getControlSwitch("playercontrols"))
+                    MWBase::Environment::get().getWorld()->beginObjectGrab();
                 break;
             case A_QuickSave:
                 quickSave();

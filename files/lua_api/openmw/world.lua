@@ -228,4 +228,37 @@
 -- @function [parent=#world] advanceTime
 -- @param #number hours Number of hours to advance time
 
+---
+-- Native rigid-body physics for loose items (see @{#PhysicsFunctions}). Requires the Dynamic Objects option.
+-- @field [parent=#world] #PhysicsFunctions physics
+
+---
+-- @type PhysicsFunctions
+
+---
+-- Push an item. Items placed by the game start out static; this switches them to physics in place first.
+-- Applied at the end of the frame. If `culprit` is the player and a witness notices, it is reported as a crime.
+-- @function [parent=#PhysicsFunctions] applyImpulse
+-- @param openmw.core#GameObject item An item in an active cell
+-- @param openmw.util#Vector3 impulse Mass times velocity change, in game units
+-- @param openmw.core#GameObject culprit (optional) Who caused it
+
+---
+-- Current motion of an item that already has a physics body, or nil.
+-- @function [parent=#PhysicsFunctions] getState
+-- @param openmw.core#GameObject item
+-- @return #table `{velocity = Vector3, sleeping = boolean, mass = number, bounce = number}`, or nil
+
+---
+-- Change an item's mass (> 0) and/or bounce (0 to 1). Applied at the end of the frame.
+-- @function [parent=#PhysicsFunctions] setProperties
+-- @param openmw.core#GameObject item
+-- @param #table properties `{mass = number, bounce = number}`; either field may be omitted
+-- @usage world.physics.setProperties(bottle, {bounce = 0.6})
+
+---
+-- When a physics item starts touching something, its local scripts get the event `NativePhysicsCollision`
+-- with `{other = GameObject or nil, position = Vector3, normal = Vector3, impulse = number}`.
+-- @usage eventHandlers = { NativePhysicsCollision = function(e) if e.impulse > 50 then ... end end }
+
 return nil

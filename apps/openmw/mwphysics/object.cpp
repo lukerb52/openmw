@@ -189,6 +189,90 @@ namespace MWPhysics
         mPendingAngularImpulse += angularImpulse;
     }
 
+    void Object::driveTowards(const osg::Vec3f& originTarget, float dt)
+    {
+        std::unique_lock lock(mPositionMutex);
+        auto* body = btRigidBody::upcast(mCollisionObject.get());
+        if (!body || !isDynamic() || dt <= 0.f)
+            return;
+        // Steer by velocity, not by teleporting: the solver still resolves contacts, so a held item
+        // stops against walls and pushes other items instead of tunnelling through them.
+        constexpr btScalar gain = 12; // 1/s: closes ~12% of the gap each 1/100 s step
+        constexpr btScalar maxSpeed = 900; // units/s
+        const btTransform& transform = body->getCenterOfMassTransform();
+        const btVector3 target = Misc::Convert::toBullet(originTarget) + transform.getBasis() * mLocalCenter;
+        btVector3 velocity = (target - transform.getOrigin()) * gain;
+        if (velocity.length2() > maxSpeed * maxSpeed)
+            velocity = velocity.normalized() * maxSpeed;
+        body->activate(true);
+        body->setLinearVelocity(velocity);
+        // Gravity is re-added every step; cancel it so the item hangs at the target instead of sagging.
+        body->applyCentralForce(-body->getGravity() * mMass);
+        body->setAngularVelocity(body->getAngularVelocity() * 0.8);
+    }
+
+    void Object::stopDriving()
+    {
+        std::unique_lock lock(mPositionMutex);
+        if (auto* body = btRigidBody::upcast(mCollisionObject.get()))
+            body->activate(true);
+    }
+
+    void Object::setPendingProperties(std::optional<float> mass, std::optional<float> bounce)
+    {
+        std::unique_lock lock(mPositionMutex);
+        if (mass)
+            mPendingMass = mass;
+        if (bounce)
+            mPendingBounce = bounce;
+    }
+
+    void Object::applyPendingProperties()
+    {
+        std::unique_lock lock(mPositionMutex);
+        auto* body = btRigidBody::upcast(mCollisionObject.get());
+        if (!body || !isDynamic())
+            return;
+        if (mPendingMass)
+        {
+            mMass = *mPendingMass;
+            btVector3 inertia;
+            mDynamicShape->calculateLocalInertia(mMass, inertia);
+            body->setMassProps(mMass, inertia);
+            body->updateInertiaTensor();
+            body->activate(true);
+        }
+        if (mPendingBounce)
+            body->setRestitution(*mPendingBounce);
+        mPendingMass.reset();
+        mPendingBounce.reset();
+    }
+
+    osg::Vec3f Object::getLinearVelocity() const
+    {
+        std::unique_lock lock(mPositionMutex);
+        const auto* body = btRigidBody::upcast(mCollisionObject.get());
+        return body ? osg::Vec3f(Misc::Convert::toOsg(body->getLinearVelocity())) : osg::Vec3f();
+    }
+
+    bool Object::isSleeping() const
+    {
+        std::unique_lock lock(mPositionMutex);
+        return !mCollisionObject->isActive();
+    }
+
+    float Object::getDynamicMass() const
+    {
+        std::unique_lock lock(mPositionMutex);
+        return mPendingMass.value_or(mMass);
+    }
+
+    float Object::getBounce() const
+    {
+        std::unique_lock lock(mPositionMutex);
+        return mPendingBounce.value_or(static_cast<float>(mCollisionObject->getRestitution()));
+    }
+
     btTransform Object::getTransform() const
     {
         std::unique_lock<std::mutex> lock(mPositionMutex);
@@ -196,6 +280,13 @@ namespace MWPhysics
         trans.setOrigin(Misc::Convert::toBullet(mPosition));
         trans.setRotation(Misc::Convert::toBullet(mRotation));
         return trans;
+    }
+
+    btTransform Object::getDynamicBodyTransform(const osg::Vec3f& position) const
+    {
+        std::unique_lock lock(mPositionMutex);
+        const auto rotation = Misc::Convert::toBullet(mRotation);
+        return btTransform(rotation, Misc::Convert::toBullet(position) + quatRotate(rotation, mLocalCenter));
     }
 
     bool Object::isSolid() const

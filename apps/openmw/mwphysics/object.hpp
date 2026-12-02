@@ -8,6 +8,7 @@
 
 #include <map>
 #include <mutex>
+#include <optional>
 
 class btBoxShape;
 
@@ -41,7 +42,18 @@ namespace MWPhysics
         void updatePosition();
         void commitPositionChange();
         btTransform getTransform() const;
+        btTransform getDynamicBodyTransform(const osg::Vec3f& position) const;
         bool isDynamic() const { return mDynamicShape != nullptr; }
+        // Dynamics-step only (main thread, workers idle): velocity-drive the reference origin toward a target.
+        void driveTowards(const osg::Vec3f& originTarget, float dt);
+        void stopDriving();
+        // Queued until applyPendingProperties(); values must already be validated.
+        void setPendingProperties(std::optional<float> mass, std::optional<float> bounce);
+        void applyPendingProperties();
+        osg::Vec3f getLinearVelocity() const;
+        bool isSleeping() const;
+        float getDynamicMass() const;
+        float getBounce() const;
         bool syncDynamicTransform();
         void applyBuoyancy(float waterLevel, float gravity);
         void applyImpulse(const btVector3& impulse, const btVector3& angularImpulse);
@@ -63,6 +75,8 @@ namespace MWPhysics
         float mMass = 0.f;
         btVector3 mPendingImpulse{ 0, 0, 0 };
         btVector3 mPendingAngularImpulse{ 0, 0, 0 };
+        std::optional<float> mPendingMass;
+        std::optional<float> mPendingBounce;
         std::map<int, osg::NodePath> mRecordIndexToNodePath;
         bool mSolid;
         btVector3 mScale;

@@ -139,6 +139,9 @@ namespace MWWorld
 
         bool onActivate();
 
+        bool isDynamicItem() const;
+        void setDynamicItem();
+
         bool activateByScript();
 
         bool hasChanged() const;
