@@ -418,6 +418,84 @@ namespace MWRender
             return fromRigFrame(fallback ? depOf(*fallback) : 0.f, y, z);
         }
 
+        // How far an anchor stands out of the body: how much further forward (a breast) or back (a buttock) it is
+        // than the body surface 7 units higher at the same lateral position - the chest above a breast, the small of
+        // the back above a buttock. 0 when that surface is not found.
+        float protrusionOf(const std::vector<Rig*>& rigs, const Config& cfg, const osg::Vec3f& anchor)
+        {
+            const float lat = latOf(anchor);
+            const float dep = depOf(anchor);
+            const float z = anchor.z() + 7.f;
+            std::vector<float> depths;
+            for (Rig* rig : rigs)
+            {
+                const osg::Vec3Array* verts = sourceVerts(*rig);
+                if (!verts)
+                    continue;
+                for (const osg::Vec3f& p : *verts)
+                    if (std::abs(latOf(p) - lat) < 2.5f && std::abs(p.z() - z) < 1.5f)
+                        depths.push_back(depOf(p));
+            }
+            if (depths.size() < 3)
+                return 0.f;
+            // The outermost vertices there: the front of the chest, or the back.
+            std::sort(depths.begin(), depths.end(), [&](float a, float b) { return cfg.mMaxX ? a > b : a < b; });
+            const float surface = (depths[0] + depths[1] + depths[2]) / 3.f;
+            return std::max(0.f, cfg.mMaxX ? dep - surface : surface - dep);
+        }
+
+        // From the space the anchors are found in to the rest space of the bone @p parent: the inverse of its rest
+        // matrix when the meshes were moved into skeleton rest space, else its bind matrix in a mesh skinned to it.
+        std::optional<osg::Matrixf> toBoneSpace(
+            const std::vector<Rig*>& rigs, const SceneUtil::Skeleton& skeleton, std::string_view parent)
+        {
+            if (!gRestVerts.empty())
+            {
+                if (const RestBoneMap* rest = restBoneMatrices(skeleton))
+                    if (const auto it = rest->find(std::string(parent)); it != rest->end())
+                        return osg::Matrixf::inverse(it->second);
+                return std::nullopt;
+            }
+            std::optional<osg::Matrixf> best;
+            std::size_t bestVerts = 0;
+            for (const Rig* rig : rigs)
+            {
+                const osg::Vec3Array* verts = rawSourceVerts(*rig);
+                if (!verts || verts->size() <= bestVerts)
+                    continue;
+                for (const Rig::BoneInfo& bone : rig->getBoneInfoList())
+                    if (Misc::StringUtils::ciEqual(bone.mName, parent))
+                    {
+                        best = bone.mInvBindMatrix;
+                        bestVerts = verts->size();
+                        break;
+                    }
+            }
+            return best;
+        }
+
+        // What a bone's controller needs to know about where the bone sits on the body, in its parent bone's space.
+        JiggleBoneFrame boneFrame(
+            const Target& tgt, const osg::Vec3f& anchor, const osg::Matrixf& toBone, float protrusion)
+        {
+            const auto axis = [&](const osg::Vec3f& v) {
+                osg::Vec3f a = osg::Matrixf::transform3x3(v, toBone);
+                a.normalize();
+                return a;
+            };
+            JiggleBoneFrame frame;
+            frame.mAnchor = anchor * toBone;
+            frame.mForward = axis(fromRigFrame(1.f, 0.f, 0.f));
+            frame.mLeft = axis(fromRigFrame(0.f, 1.f, 0.f));
+            frame.mUp = axis(osg::Vec3f(0.f, 0.f, 1.f));
+            frame.mOutward = tgt.mConfig.mMaxX ? frame.mForward : -frame.mForward;
+            // No size hint for a thigh: 7 units above its anchor is the hip, not more of the same flesh.
+            frame.mProtrusion = tgt.mIsThigh ? 0.f : protrusion;
+            frame.mWeightGain = 1.f / tgt.mConfig.mMaxWeight;
+            frame.mLeftSide = tgt.mLeft;
+            return frame;
+        }
+
         struct TriangleCollector
         {
             std::vector<std::array<unsigned int, 3>> mTriangles;
@@ -658,6 +736,7 @@ namespace MWRender
         // carries jiggle WEIGHTS (rigged by the .bat) is skipped per-mesh further below.
         const bool thighEnabled = Settings::game().mJiggleThigh;
         std::array<bool, 6> haveOurBone = { false, false, false, false, false, false };
+        std::array<osg::Node*, 6> ourBones{};
         for (std::size_t t = 0; t < sTargets.size(); ++t)
         {
             // Always detect existing injected bones (even a disabled thigh's) so we never create a
@@ -676,6 +755,7 @@ namespace MWRender
                 if (ours)
                 {
                     haveOurBone[t] = true;
+                    ourBones[t] = child;
                     break;
                 }
             }
@@ -710,6 +790,35 @@ namespace MWRender
             if (debug)
                 Log(Debug::Warning) << "Jiggle auto-rig: using saved anchor for " << sTargets[t].mBoneNode << " y="
                                     << anchors[t]->y() << " z=" << anchors[t]->z();
+        }
+
+        // Where each bone sits on the body, in its parent bone's space, for its controller: the spring runs at the
+        // anchor rather than at the parent joint, and NatuPy needs the body's axes and size.
+        std::array<std::optional<JiggleBoneFrame>, 6> frames;
+        for (std::size_t t = 0; t < sTargets.size(); ++t)
+        {
+            if (!anchors[t])
+                continue;
+            const std::optional<osg::Matrixf> toBone = toBoneSpace(rigs, *skeleton, sTargets[t].mConfig.mParent);
+            if (!toBone)
+                continue;
+            frames[t] = boneFrame(
+                sTargets[t], *anchors[t], *toBone, protrusionOf(rigs, sTargets[t].mConfig, *anchors[t]));
+            if (debug)
+                Log(Debug::Warning) << "Jiggle auto-rig: " << sTargets[t].mBoneNode << " anchor in "
+                                    << sTargets[t].mConfig.mParent << " space " << frames[t]->mAnchor.x() << ","
+                                    << frames[t]->mAnchor.y() << "," << frames[t]->mAnchor.z() << " protrusion "
+                                    << frames[t]->mProtrusion;
+        }
+        // Bones from an earlier pass follow the anchors found now.
+        for (std::size_t t = 0; t < sTargets.size(); ++t)
+        {
+            if (!ourBones[t] || !frames[t])
+                continue;
+            for (osg::Callback* callback = ourBones[t]->getUpdateCallback(); callback;
+                 callback = callback->getNestedCallback())
+                if (auto* controller = dynamic_cast<JiggleBoneController*>(callback))
+                    controller->setFrame(*frames[t]);
         }
 
         // A mesh may still carry a target's jiggle weights from an earlier pass even after the
@@ -757,8 +866,11 @@ namespace MWRender
             boneNode->setDataVariance(osg::Object::DYNAMIC);
             boneNode->setUserValue(sAutoRigMarker, true);
             parentNode->addChild(boneNode);
-            boneNode->addUpdateCallback(
-                new JiggleBoneController(debug, isPlayer, std::string(actorName), refNum, forcePreviewJiggle));
+            osg::ref_ptr<JiggleBoneController> controller
+                = new JiggleBoneController(debug, isPlayer, std::string(actorName), refNum, forcePreviewJiggle);
+            if (frames[t])
+                controller->setFrame(*frames[t]);
+            boneNode->addUpdateCallback(controller);
             haveOurBone[t] = true;
             addedAny = true;
             if (debug)

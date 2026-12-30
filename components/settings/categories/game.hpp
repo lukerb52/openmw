@@ -215,6 +215,22 @@ namespace Settings
         // rest-pose (bind) positions are within this distance, in world units.
         SettingValue<float> mJiggleSeamWeldThreshold{ mIndex, "Game", "jiggle seam weld threshold",
             makeClampSanitizerFloat(0.01f, 10.f) };
+        // NatuPy (components/natupy): auto-rigged breast bones follow a model fitted to finite element analysis,
+        // driven by the chest's motion, instead of the spring. Its data is in files/data/natupy.
+        SettingValue<bool> mJiggleNatuPy{ mIndex, "Game", "jiggle natupy" };
+        // Volume of one breast in mL, snapped to the nearest NatuPy size; 0 = picked from the mesh.
+        SettingValue<float> mJiggleNatuPyVolume{ mIndex, "Game", "jiggle natupy volume",
+            makeClampSanitizerFloat(0.f, 984.55f) };
+        SettingValue<std::string> mJiggleNatuPyCondition{ mIndex, "Game", "jiggle natupy condition",
+            makeEnumSanitizerString({ "none", "bra", "sports", "bikini" }) };
+        // NatuPy's own knobs: softness 1-2 widens the sway, damping 1-0.25 makes it last longer (1, 1 = as fitted).
+        SettingValue<float> mJiggleNatuPySoftness{ mIndex, "Game", "jiggle natupy softness",
+            makeClampSanitizerFloat(1.f, 2.f) };
+        SettingValue<float> mJiggleNatuPyDamping{ mIndex, "Game", "jiggle natupy damping",
+            makeClampSanitizerFloat(0.25f, 1.f) };
+        // Scale on the displacement; 1 = the tip moves as far as NatuPy computes.
+        SettingValue<float> mJiggleNatuPyIntensity{ mIndex, "Game", "jiggle natupy intensity",
+            makeClampSanitizerFloat(0.f, 4.f) };
     };
 }
 

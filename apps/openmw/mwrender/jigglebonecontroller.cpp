@@ -1,22 +1,37 @@
 #include "jigglebonecontroller.hpp"
 
 #include <components/debug/debuglog.hpp>
+#include <components/files/istreamptr.hpp>
+#include <components/misc/constants.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/misc/jigglepolicy.hpp>
 #include <components/misc/jigglezoffset.hpp>
+#include <components/natupy/drive.hpp>
+#include <components/natupy/swaymodel.hpp>
 #include <components/nifosg/matrixtransform.hpp>
+#include <components/resource/resourcesystem.hpp>
 #include <components/sceneutil/skeleton.hpp>
 #include <components/settings/values.hpp>
+#include <components/vfs/manager.hpp>
+#include <components/vfs/pathutil.hpp>
 
 #include <osg/Math>
 #include <osg/MatrixTransform>
 #include <osg/NodeVisitor>
+#include <osg/Vec3d>
+#include <osg/observer_ptr>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
+
+#include "../mwbase/environment.hpp"
 
 #include "jiggleglute.hpp"
 
@@ -68,7 +83,137 @@ namespace MWRender
             const osg::Vec3f local(0.f, inward * sGluteLever * std::sin(leftRight), sGluteLever * std::sin(upDown));
             return osg::Matrix::transform3x3(local, *skeletonWorld);
         }
+
+        // Longest spring step. One step per frame is unstable for a stiff, strongly damped spring at a low frame rate
+        // (semi-implicit Euler needs k dt^2 + 2 c dt < 4); steps of 4 ms keep every setting stable. OpenOPPAI's
+        // physics.js steps its springs the same way.
+        constexpr double sMaxSubstep = 0.004;
+
+        // An auto-rigged bone sits on its parent joint, so its size hint is how far its anchor stands out of the
+        // body: this many units count as much as a pre-rigged bone resting 12 units from its joint.
+        constexpr float sUnitMassProtrusion = 4.f;
+
+        // NatuPy's 400 mL coefficients, used when a body's size cannot be measured.
+        constexpr std::size_t sNatuPyDefaultVolume = 3;
+
+        // The coefficients of one NatuPy size and condition, read once from resources/vfs/natupy (files/data/natupy in
+        // the source). A missing or broken file is reported once and gives nullptr.
+        std::shared_ptr<const NatuPy::Coefficients> natuPyCoefficients(std::size_t volume, std::string_view condition)
+        {
+            static std::map<std::string, std::shared_ptr<const NatuPy::Coefficients>, std::less<>> sCache;
+            std::string key = std::string(NatuPy::sVolumeNames[volume]) + '_' + std::string(condition);
+            if (const auto found = sCache.find(key); found != sCache.end())
+                return found->second;
+            std::shared_ptr<const NatuPy::Coefficients> coefficients;
+            const VFS::Path::Normalized path("natupy/" + key + ".json");
+            try
+            {
+                if (Files::IStreamPtr stream = MWBase::Environment::get().getResourceSystem()->getVFS()->find(path))
+                {
+                    const std::string text{ std::istreambuf_iterator<char>(*stream), std::istreambuf_iterator<char>() };
+                    coefficients = NatuPy::parseCoefficients(text);
+                }
+                else
+                    Log(Debug::Warning) << "NatuPy: " << path << " not found, so breasts keep the spring";
+            }
+            catch (const std::exception& e)
+            {
+                Log(Debug::Error) << "NatuPy: cannot read " << path << ": " << e.what();
+            }
+            sCache.emplace(std::move(key), coefficients);
+            return coefficients;
+        }
+
+        // The NatuPy size whose tip stands out of the chest (N3 ahead of the top row, T1/T2) by the amount closest
+        // to @p protrusion (m); 400 mL when it is unknown.
+        std::size_t natuPyVolumeFor(double protrusion, std::string_view condition)
+        {
+            if (!(protrusion > 0.0))
+                return sNatuPyDefaultVolume;
+            static std::map<std::string, std::array<double, NatuPy::sVolumeCount>, std::less<>> sTables;
+            auto table = sTables.find(condition);
+            if (table == sTables.end())
+            {
+                std::array<double, NatuPy::sVolumeCount> tips;
+                for (std::size_t v = 0; v < NatuPy::sVolumeCount; ++v)
+                {
+                    const std::shared_ptr<const NatuPy::Coefficients> coefficients = natuPyCoefficients(v, condition);
+                    if (!coefficients)
+                        return sNatuPyDefaultVolume;
+                    const std::array<NatuPy::Vec3, NatuPy::sPointCount> rest = NatuPy::restPositions(*coefficients);
+                    tips[v] = rest[NatuPy::sTip][2] - std::max(rest[0][2], rest[1][2]);
+                }
+                table = sTables.emplace(std::string(condition), tips).first;
+            }
+            std::size_t best = 0;
+            for (std::size_t v = 1; v < NatuPy::sVolumeCount; ++v)
+                if (std::abs(table->second[v] - protrusion) < std::abs(table->second[best] - protrusion))
+                    best = v;
+            return best;
+        }
+
+        osg::MatrixTransform* findDescendant(osg::Node& node, std::string_view name, int depth = 0)
+        {
+            osg::Group* group = node.asGroup();
+            if (!group || depth > 12)
+                return nullptr;
+            for (unsigned int i = 0; i < group->getNumChildren(); ++i)
+            {
+                osg::Node* child = group->getChild(i);
+                osg::Transform* transform = child->asTransform();
+                if (transform && transform->asMatrixTransform() && Misc::StringUtils::ciEqual(child->getName(), name))
+                    return transform->asMatrixTransform();
+                if (osg::MatrixTransform* found = findDescendant(*child, name, depth + 1))
+                    return found;
+            }
+            return nullptr;
+        }
+
+        // Where @p node's origin is in the space of its ancestor @p ancestor.
+        std::optional<osg::Vec3d> originIn(const osg::Node* node, const osg::Node* ancestor)
+        {
+            osg::Matrix toAncestor;
+            for (int depth = 0; node && depth < 16; ++depth)
+            {
+                if (node == ancestor)
+                    return toAncestor.getTrans();
+                if (const osg::Transform* transform = node->asTransform())
+                    if (const osg::MatrixTransform* matrixTransform = transform->asMatrixTransform())
+                        toAncestor = toAncestor * matrixTransform->getMatrix();
+                node = node->getNumParents() > 0 ? node->getParent(0) : nullptr;
+            }
+            return std::nullopt;
+        }
     }
+
+    // NatuPy state of one breast bone.
+    struct NatuPyBone
+    {
+        std::unique_ptr<NatuPy::SwayModel> mModel; // null when the coefficients are missing
+        bool mLoaded = false;
+        std::size_t mVolume = 0;
+        std::string mCondition;
+        float mSoftness = 1.f;
+        float mDamping = 1.f;
+
+        // The motion of the thorax, as NatuPy's input; last frame's origin (world units), to spot teleports.
+        NatuPy::DriveTracker mTracker;
+        bool mHasPose = false;
+        osg::Vec3d mOrigin;
+
+        // Upper arm and forearm, left then right, for the arm swing.
+        std::array<osg::observer_ptr<osg::MatrixTransform>, 4> mArms;
+        bool mArmsSearched = false;
+        int mDebugCounter = 0;
+
+        void resetMotion()
+        {
+            mTracker.reset();
+            mHasPose = false;
+            if (mModel)
+                mModel->reset();
+        }
+    };
 
     JiggleBoneController::JiggleBoneController(
         bool debug, bool isPlayer, std::string actorName, ESM::FormId refNum, bool forcePreviewJiggle)
@@ -83,6 +228,29 @@ namespace MWRender
         , mRefNum(refNum)
         , mForcePreviewJiggle(forcePreviewJiggle)
     {
+    }
+
+    JiggleBoneController::~JiggleBoneController() = default;
+
+    void JiggleBoneController::setFrame(const JiggleBoneFrame& frame)
+    {
+        // A new anchor moves the simulated point; starting again from rest there keeps that from reading as a jump of
+        // the body.
+        if (!mFrame || (mFrame->mAnchor - frame.mAnchor).length2() > 0.01f)
+            mResetPending = true;
+        mFrame = frame;
+    }
+
+    void JiggleBoneController::resetMotion(const osg::Vec3f& restWorldPos, double simTime)
+    {
+        mOffset = osg::Vec3f(0, 0, 0);
+        mVelocity = osg::Vec3f(0, 0, 0);
+        mHasRestVelocity = false;
+        mPreviousRestWorldPos = restWorldPos;
+        mLastSimTime = simTime;
+        mResetPending = false;
+        if (mNatuPy)
+            mNatuPy->resetMotion();
     }
 
     float JiggleBoneController::zOffsetFor(const std::string& boneName)
@@ -113,6 +281,129 @@ namespace MWRender
             return mBoneKind == BoneKind::Breast ? mStoredZ->first : mStoredZ->second;
         return mBoneKind == BoneKind::Breast ? Settings::game().mJiggleBoneBreastZOffset.get()
                                              : Settings::game().mJiggleBoneButtZOffset.get();
+    }
+
+    std::optional<osg::Vec3f> JiggleBoneController::natuPyDisplacement(osg::MatrixTransform* node,
+        const osg::NodePath& nodePath, const osg::Matrix& parentWorld, double realDt, double dt)
+    {
+        if (!mFrame || mBoneKind != BoneKind::Breast || !Settings::game().mJiggleNatuPy.get())
+        {
+            mNatuPy.reset();
+            return std::nullopt;
+        }
+        if (!mNatuPy)
+            mNatuPy = std::make_unique<NatuPyBone>();
+        NatuPyBone& n = *mNatuPy;
+
+        // Size and support. The size is the setting, or picked from how far the anchor stands out of the chest.
+        const std::string condition = Settings::game().mJiggleNatuPyCondition.get();
+        const float volumeSetting = Settings::game().mJiggleNatuPyVolume.get();
+        const std::size_t volume = volumeSetting > 0.f
+            ? NatuPy::nearestVolume(volumeSetting)
+            : natuPyVolumeFor(mFrame->mProtrusion / Constants::UnitsPerMeter, condition);
+        const float softness = Settings::game().mJiggleNatuPySoftness.get();
+        const float damping = Settings::game().mJiggleNatuPyDamping.get();
+        if (!n.mLoaded || volume != n.mVolume || condition != n.mCondition)
+        {
+            n.mLoaded = true;
+            n.mVolume = volume;
+            n.mCondition = condition;
+            n.mSoftness = softness;
+            n.mDamping = damping;
+            n.mModel.reset();
+            if (const std::shared_ptr<const NatuPy::Coefficients> coefficients = natuPyCoefficients(volume, condition))
+                n.mModel = std::make_unique<NatuPy::SwayModel>(coefficients, mFrame->mLeftSide, softness, damping);
+            n.resetMotion();
+            if (mDebug)
+                Log(Debug::Warning) << "Jiggle NatuPy: node=" << node->getName() << " size "
+                                    << NatuPy::sVolumeNames[volume] << " mL, " << condition
+                                    << (n.mModel ? "" : " (no data)") << ", protrusion " << mFrame->mProtrusion;
+        }
+        if (!n.mModel)
+            return std::nullopt;
+        if (softness != n.mSoftness || damping != n.mDamping)
+        {
+            n.mModel->tune(softness, damping);
+            n.mSoftness = softness;
+            n.mDamping = damping;
+        }
+
+        // The thorax follows the parent bone (Spine2), with the body axes the auto-rigger found. NatuPy's origin is
+        // on the midline of the trunk, placed so that the model's tip (N3) is at the anchor.
+        std::array<osg::Vec3d, 3> axes = { osg::Matrix::transform3x3(osg::Vec3d(mFrame->mLeft), parentWorld),
+            osg::Matrix::transform3x3(osg::Vec3d(mFrame->mUp), parentWorld),
+            osg::Matrix::transform3x3(osg::Vec3d(mFrame->mForward), parentWorld) };
+        const double scale = axes[0].length();
+        for (osg::Vec3d& axis : axes)
+            if (axis.normalize() < 1e-6)
+                return std::nullopt;
+        const double toWorld = Constants::UnitsPerMeter * scale; // the model's metres to world units
+        const NatuPy::Vec3& tipRest = n.mModel->rest()[NatuPy::sTip];
+        const osg::Vec3d anchor = osg::Vec3d(mFrame->mAnchor) * parentWorld;
+        const osg::Vec3d origin
+            = anchor - (axes[0] * tipRest[0] + axes[1] * tipRest[1] + axes[2] * tipRest[2]) * toWorld;
+
+        // NatuPy's input, in metres and seconds and in the thorax frame (x left, y up, z forward): the specific force
+        // (gravity minus acceleration), the angular velocity and the angular acceleration.
+        if (n.mHasPose && (origin - n.mOrigin).length2() > sTeleportResetDistance * sTeleportResetDistance)
+            n.resetMotion();
+        n.mOrigin = origin;
+        n.mHasPose = true;
+        const auto toNatuPy
+            = [](const osg::Vec3d& v, double k) { return NatuPy::Vec3{ v.x() * k, v.y() * k, v.z() * k }; };
+        const NatuPy::Drive drive = n.mTracker.update(realDt, toNatuPy(origin, 1.0 / Constants::UnitsPerMeter),
+            { toNatuPy(axes[0], 1.0), toNatuPy(axes[1], 1.0), toNatuPy(axes[2], 1.0) },
+            { 0.0, 0.0, -NatuPy::sGravity });
+
+        // The arm swing (arm_swing() in NatuPy's drive.py) from the forward swing of the two upper arms. The arm
+        // bones hang below the parent bone (Spine2 > Neck > Clavicle > UpperArm).
+        double armSwing = 0.0;
+        osg::Node* parent = nodePath.size() > 1 ? nodePath[nodePath.size() - 2] : nullptr;
+        if (parent && !n.mArmsSearched)
+        {
+            static constexpr std::array<std::string_view, 4> sArmBones
+                = { "bip01 l upperarm", "bip01 l forearm", "bip01 r upperarm", "bip01 r forearm" };
+            for (std::size_t i = 0; i < sArmBones.size(); ++i)
+                n.mArms[i] = findDescendant(*parent, sArmBones[i]);
+            n.mArmsSearched = true;
+        }
+        std::array<double, 2> armAngles{};
+        bool armsFound = parent != nullptr;
+        for (std::size_t side = 0; side < 2 && armsFound; ++side)
+        {
+            osg::ref_ptr<osg::MatrixTransform> upperArm, forearm;
+            std::optional<osg::Vec3d> shoulder, elbow;
+            if (n.mArms[2 * side].lock(upperArm) && n.mArms[2 * side + 1].lock(forearm))
+            {
+                shoulder = originIn(upperArm.get(), parent);
+                elbow = originIn(forearm.get(), parent);
+            }
+            if (!shoulder || !elbow)
+            {
+                armsFound = false;
+                break;
+            }
+            const osg::Vec3d arm = *elbow - *shoulder;
+            const double up = arm * osg::Vec3d(mFrame->mUp);
+            const double forward = arm * osg::Vec3d(mFrame->mForward);
+            // An arm held out sideways has no meaningful forward swing; fade it out.
+            const double sagittal = std::sqrt(up * up + forward * forward) / std::max(arm.length(), 1e-6);
+            armAngles[side]
+                = osg::RadiansToDegrees(std::atan2(forward, -up)) * std::clamp((sagittal - 0.3) / 0.3, 0.0, 1.0);
+        }
+        if (armsFound)
+            armSwing = NatuPy::armSwing(armAngles[0], armAngles[1]);
+
+        const NatuPy::Vec3& tip = n.mModel->step(dt, drive, armSwing)[NatuPy::sTip];
+        // The bone moves the flesh at the anchor by the weight painted there, so it has to move 1 / weight as far.
+        const double gain = toWorld * mFrame->mWeightGain * Settings::game().mJiggleNatuPyIntensity.get();
+        const osg::Vec3d displacement = (axes[0] * tip[0] + axes[1] * tip[1] + axes[2] * tip[2]) * gain;
+        if (mDebug && (n.mDebugCounter++ % 60) == 0)
+            Log(Debug::Warning) << "Jiggle NatuPy: node=" << node->getName() << " force=" << drive[0] << "," << drive[1]
+                                << "," << drive[2] << " spin=" << drive[3] << "," << drive[4] << "," << drive[5]
+                                << " arm=" << armSwing << " tipMm=" << tip[0] * 1000 << "," << tip[1] * 1000 << ","
+                                << tip[2] * 1000;
+        return osg::Vec3f(displacement);
     }
 
     void JiggleBoneController::operator()(osg::MatrixTransform* node, osg::NodeVisitor* nv)
@@ -154,37 +445,24 @@ namespace MWRender
             // mean "rest" drifts to wherever the spring last left off, collapsing
             // the restoring force to ~0 after the very first frame.
             mRestLocalMatrix = node->getMatrix();
-            const osg::Vec3f simulationOffset(0.f, 0.f, 0.f);
-            osg::Vec3f restWorldPos = (mRestLocalMatrix.getTrans() + simulationOffset) * parentWorldMatrix;
-            restWorldPos.z() += zOffsetFor(node->getName());
-            restWorldPos += gluteOffset;
-            mOffset = osg::Vec3f(0, 0, 0);
-            mVelocity = osg::Vec3f(0, 0, 0);
-            mHasRestVelocity = false;
-            mPreviousRestWorldPos = restWorldPos;
             mInitialized = true;
-            mLastSimTime = simTime;
-            traverse(node, nv);
-            return;
+            mResetPending = true;
         }
 
+        // An auto-rigged bone is an identity child of its parent joint. Its spring runs at the anchor the auto-rigger
+        // found on the body (the breast tip, the buttock): there it feels the body turn, and the two sides respond
+        // separately, which they cannot at the joint they share. The offset is taken off again when the bone is
+        // written, so the bone itself still moves only by the Z offset and the swing.
+        const osg::Vec3f simulationOffset = mFrame ? mFrame->mAnchor : osg::Vec3f(0.f, 0.f, 0.f);
         const osg::Vec3f restTranslation = mRestLocalMatrix.getTrans();
-        const osg::Vec3f simulationOffset(0.f, 0.f, 0.f);
         osg::Vec3f restWorldPos = (restTranslation + simulationOffset) * parentWorldMatrix;
         restWorldPos.z() += zOffsetFor(node->getName());
         restWorldPos += gluteOffset;
 
-        // Actor-specific Jiggle rules are live.
-        if (!mForcePreviewJiggle && !Misc::JigglePolicy::actorEnabled(mIsPlayer, mActorName, mRefNum))
-        {
-            logSkip("actor not enabled");
-            mOffset = osg::Vec3f(0, 0, 0);
-            mVelocity = osg::Vec3f(0, 0, 0);
-            mHasRestVelocity = false;
-            mPreviousRestWorldPos = restWorldPos;
-            mLastSimTime = simTime;
+        // Places the bone so that its simulated point is at worldPos.
+        auto writeBone = [&](const osg::Vec3f& worldPos) {
             const osg::Vec3f newLocalTranslation
-                = restWorldPos * osg::Matrix::inverse(parentWorldMatrix) - simulationOffset;
+                = worldPos * osg::Matrix::inverse(parentWorldMatrix) - simulationOffset;
             if (auto* nifTransform = dynamic_cast<NifOsg::MatrixTransform*>(node))
                 nifTransform->setTranslation(newLocalTranslation);
             else
@@ -193,6 +471,24 @@ namespace MWRender
                 newMatrix.setTrans(newLocalTranslation);
                 node->setMatrix(newMatrix);
             }
+            return newLocalTranslation;
+        };
+
+        // The first frame, or the auto-rigger moved the anchor: start from rest at the new point.
+        if (mResetPending)
+        {
+            resetMotion(restWorldPos, simTime);
+            writeBone(restWorldPos);
+            traverse(node, nv);
+            return;
+        }
+
+        // Actor-specific Jiggle rules are live.
+        if (!mForcePreviewJiggle && !Misc::JigglePolicy::actorEnabled(mIsPlayer, mActorName, mRefNum))
+        {
+            logSkip("actor not enabled");
+            resetMotion(restWorldPos, simTime);
+            writeBone(restWorldPos);
             traverse(node, nv);
             return;
         }
@@ -206,20 +502,8 @@ namespace MWRender
             // Fast travel, cell transitions and scripted teleports can move an actor hundreds or
             // thousands of units in one update. Treat that as a discontinuity: snap the simulated
             // point to the new animated rest target and clear momentum so the cape cannot slingshot.
-            mOffset = osg::Vec3f(0, 0, 0);
-            mVelocity = osg::Vec3f(0, 0, 0);
-            mHasRestVelocity = false;
-            mLastSimTime = simTime;
-            const osg::Vec3f newLocalTranslation
-                = restWorldPos * osg::Matrix::inverse(parentWorldMatrix) - simulationOffset;
-            if (auto* nifTransform = dynamic_cast<NifOsg::MatrixTransform*>(node))
-                nifTransform->setTranslation(newLocalTranslation);
-            else
-            {
-                osg::Matrix newMatrix = mRestLocalMatrix;
-                newMatrix.setTrans(newLocalTranslation);
-                node->setMatrix(newMatrix);
-            }
+            resetMotion(restWorldPos, simTime);
+            writeBone(restWorldPos);
             traverse(node, nv);
             return;
         }
@@ -230,20 +514,8 @@ namespace MWRender
         if (!mForcePreviewJiggle && !Settings::game().mJiggleAutoRig)
         {
             logSkip("auto rig off");
-            mOffset = osg::Vec3f(0, 0, 0);
-            mVelocity = osg::Vec3f(0, 0, 0);
-            mHasRestVelocity = false;
-            mLastSimTime = simTime;
-            const osg::Vec3f newLocalTranslation
-                = restWorldPos * osg::Matrix::inverse(parentWorldMatrix) - simulationOffset;
-            if (auto* nifTransform = dynamic_cast<NifOsg::MatrixTransform*>(node))
-                nifTransform->setTranslation(newLocalTranslation);
-            else
-            {
-                osg::Matrix newMatrix = mRestLocalMatrix;
-                newMatrix.setTrans(newLocalTranslation);
-                node->setMatrix(newMatrix);
-            }
+            resetMotion(restWorldPos, simTime);
+            writeBone(restWorldPos);
             traverse(node, nv);
             return;
         }
@@ -272,9 +544,20 @@ namespace MWRender
         }
         mRestVelocity = restVelocity;
         mHasRestVelocity = true;
+        const double realDt = dt;
         if (dt > sMaxDeltaTime)
             dt = sMaxDeltaTime;
         const float fdt = static_cast<float>(dt);
+
+        // NatuPy drives auto-rigged breasts when it is on and its data is installed; the spring does the rest.
+        if (const std::optional<osg::Vec3f> natuPy = natuPyDisplacement(node, nodePath, parentWorldMatrix, realDt, dt))
+        {
+            mOffset = osg::Vec3f(0, 0, 0);
+            mVelocity = osg::Vec3f(0, 0, 0);
+            writeBone(restWorldPos + *natuPy);
+            traverse(node, nv);
+            return;
+        }
 
         const float baseStiffness = Settings::game().mJiggleBoneStiffness;
         const float baseDamping = Settings::game().mJiggleBoneDamping;
@@ -293,12 +576,14 @@ namespace MWRender
 
         // Per-bone "mass" proxy standing in for the breast volume/mass TittyMagic measures. Two
         // size hints, whichever is larger: (1) how far the bone rests from its parent joint - real
-        // for externally/pre-rigged NIFs whose breast/butt bone carries an offset; (2) the magnitude
-        // of the user's manual Z bulge offset - the size hint that survives on auto-rigged bones,
-        // which are injected as identity children of Spine2/Pelvis (rest offset ~0). Normalised
-        // against a reference (~12 units) and capped, then scaled by mass-response. TittyMagic's
-        // InvertMass: heavier -> softer spring, more damping (and thus more sag under gravity).
-        const float restProtrusion = mRestLocalMatrix.getTrans().length();
+        // for externally/pre-rigged NIFs whose breast/butt bone carries an offset - or, for an
+        // auto-rigged bone (an identity child of Spine2/Pelvis, rest offset 0), how far its anchor
+        // stands out of the body, scaled to the same reference; (2) the magnitude of the user's
+        // manual Z bulge offset. Normalised against a reference (~12 units) and capped, then scaled
+        // by mass-response. TittyMagic's InvertMass: heavier -> softer spring, more damping (and
+        // thus more sag under gravity).
+        const float restProtrusion = mFrame ? mFrame->mProtrusion * (12.f / sUnitMassProtrusion)
+                                            : mRestLocalMatrix.getTrans().length();
         const float sizeHint = std::max(restProtrusion, std::abs(zOffsetFor(node->getName())));
         const float normalizedMass = std::clamp(sizeHint / 12.f, 0.f, 1.5f);
         const float massEffect = massResponse * normalizedMass;
@@ -318,10 +603,21 @@ namespace MWRender
         float gravity = Settings::game().mJiggleBoneGravity;
         float mass = 1.f;
 
-        // Glute depth axis: straight out of the buttocks (skeleton -X, i.e. backwards), falling back
-        // to the radial from the parent joint for pre-rigged bones that carry a rest offset.
-        std::optional<osg::Vec3f> depthAxis;
-        if (glute && skeletonWorld)
+        // Straight out of the body at an auto-rigged bone, from the auto-rigger's frame of the mesh:
+        // out of the chest for a breast or thigh, out of the buttocks for a glute.
+        std::optional<osg::Vec3f> outwardAxis;
+        if (mFrame)
+        {
+            osg::Vec3f outward = osg::Matrix::transform3x3(mFrame->mOutward, parentWorldMatrix);
+            if (outward.normalize() > 1e-6f)
+                outwardAxis = outward;
+        }
+
+        // Glute depth axis: straight out of the buttocks (the frame's outward axis, else skeleton -X,
+        // i.e. backwards), falling back to the radial from the parent joint for pre-rigged bones that
+        // carry a rest offset.
+        std::optional<osg::Vec3f> depthAxis = outwardAxis;
+        if (!depthAxis && glute && skeletonWorld)
         {
             osg::Vec3f back = osg::Matrix::transform3x3(osg::Vec3f(-1.f, 0.f, 0.f), *skeletonWorld);
             if (back.normalize() > 1e-6f)
@@ -369,53 +665,57 @@ namespace MWRender
         // and comparing it with this frame's rest point, which left it a frame's worth of movement ahead of the
         // body - pressed against the limit in any fast motion - and damped world velocity, which dragged it back
         // by about as much at walking pace.)
-        osg::Vec3f displacement = mOffset;
-        osg::Vec3f springForce = displacement * -stiffness;
-        osg::Vec3f damperForce = mVelocity * -damping;
-        if (gluteResponse && depthAxis)
-        {
-            // Split into the depth (in/out) component and the swing (tangential) remainder.
-            const osg::Vec3f depthDisp = *depthAxis * (displacement * *depthAxis);
-            const osg::Vec3f depthVel = *depthAxis * (mVelocity * *depthAxis);
-            springForce = (displacement - depthDisp) * -stiffness + depthDisp * -depthStiffness;
-            damperForce = (mVelocity - depthVel) * -damping + depthVel * -depthDamping;
-        }
-        const osg::Vec3f acceleration = (springForce + damperForce + gravityAccel) / mass - restAccel;
-        mVelocity += acceleration * fdt;
-        mOffset += mVelocity * fdt;
-
-        // Self/body-collision containment: don't let the bone sink toward its parent joint (into
-        // the torso) past the limit, and stop its inward velocity at that wall. Bone-space analog
-        // of TittyMagic's soft self-collision + distance limit. Uses the outward radial from the
-        // parent joint (or, for glutes, the depth axis), so it needs no knowledge of the skeleton's
+        // Self/body-collision containment: don't let the bone sink into the body past the limit, and
+        // stop its inward velocity at that wall. Bone-space analog of TittyMagic's soft self-collision
+        // + distance limit. Inward is against the auto-rigger's outward axis, else towards the parent
+        // joint (or, for glutes, along the depth axis), so it needs no knowledge of the skeleton's
         // axis convention.
+        std::optional<osg::Vec3f> collisionAxis;
         if (Settings::game().mJiggleBoneSelfCollision)
         {
-            const float selfCollisionLimit = Settings::game().mJiggleBoneSelfCollisionLimit;
-            const osg::Vec3f parentOriginWorld = parentWorldMatrix.getTrans();
-            osg::Vec3f outwardWorld = restWorldPos - parentOriginWorld;
-            float outwardLen = outwardWorld.length();
-            if (glute && depthAxis)
-            {
+            osg::Vec3f outwardWorld = restWorldPos - parentWorldMatrix.getTrans();
+            if (outwardAxis)
+                outwardWorld = *outwardAxis;
+            else if (glute && depthAxis)
                 outwardWorld = *depthAxis;
-                outwardLen = 1.f;
-            }
-            if (outwardLen > 1e-3f)
+            if (outwardWorld.normalize() > 1e-3f)
+                collisionAxis = outwardWorld;
+        }
+        const float selfCollisionLimit = Settings::game().mJiggleBoneSelfCollisionLimit;
+
+        // Fixed sub-steps of at most sMaxSubstep, with this frame's body acceleration held throughout.
+        const int substeps = std::max(1, static_cast<int>(std::ceil(dt / sMaxSubstep - 1e-9)));
+        const float h = fdt / static_cast<float>(substeps);
+        for (int substep = 0; substep < substeps; ++substep)
+        {
+            osg::Vec3f springForce = mOffset * -stiffness;
+            osg::Vec3f damperForce = mVelocity * -damping;
+            if (gluteResponse && depthAxis)
             {
-                outwardWorld /= outwardLen;
-                const osg::Vec3f dispW = mOffset;
-                const float inward = -(dispW * outwardWorld); // >0 when moving toward the body
+                // Split into the depth (in/out) component and the swing (tangential) remainder.
+                const osg::Vec3f depthDisp = *depthAxis * (mOffset * *depthAxis);
+                const osg::Vec3f depthVel = *depthAxis * (mVelocity * *depthAxis);
+                springForce = (mOffset - depthDisp) * -stiffness + depthDisp * -depthStiffness;
+                damperForce = (mVelocity - depthVel) * -damping + depthVel * -depthDamping;
+            }
+            const osg::Vec3f acceleration = (springForce + damperForce + gravityAccel) / mass - restAccel;
+            mVelocity += acceleration * h;
+            mOffset += mVelocity * h;
+
+            if (collisionAxis)
+            {
+                const float inward = -(mOffset * *collisionAxis); // >0 when moving toward the body
                 if (inward > selfCollisionLimit)
                 {
-                    mOffset += outwardWorld * (inward - selfCollisionLimit);
-                    const float inwardVel = -(mVelocity * outwardWorld);
+                    mOffset += *collisionAxis * (inward - selfCollisionLimit);
+                    const float inwardVel = -(mVelocity * *collisionAxis);
                     if (inwardVel > 0.f)
-                        mVelocity += outwardWorld * inwardVel; // cancel the into-body velocity
+                        mVelocity += *collisionAxis * inwardVel; // cancel the into-body velocity
                 }
             }
         }
 
-        displacement = mOffset;
+        osg::Vec3f displacement = mOffset;
 
         // Max displacement limits the swing around where gravity lets the bone hang, not the hang plus the
         // swing: the steady sag (the spring's equilibrium, gravity / stiffness, capped above) gets its own
@@ -462,8 +762,7 @@ namespace MWRender
         const osg::Vec3f shapedDisplacement(displacement.x() * side, displacement.y() * side, displacement.z());
         const osg::Vec3f visualWorldPos = restWorldPos + shapedDisplacement * intensity;
 
-        const osg::Matrix parentWorldInverse = osg::Matrix::inverse(parentWorldMatrix);
-        const osg::Vec3f newLocalTranslation = visualWorldPos * parentWorldInverse - simulationOffset;
+        const osg::Vec3f newLocalTranslation = writeBone(visualWorldPos);
 
         // Per-second summary: how far the bone sits from rest on average, how far it swings (travel of the
         // rendered offset per second) and how often the simulated swing is past 80% of max displacement.
@@ -508,15 +807,6 @@ namespace MWRender
                                 << mOffset.z() << " displacementLen=" << displacement.length()
                                 << " newLocalTranslation=" << newLocalTranslation.x() << "," << newLocalTranslation.y()
                                 << "," << newLocalTranslation.z();
-        }
-
-        if (auto* nifTransform = dynamic_cast<NifOsg::MatrixTransform*>(node))
-            nifTransform->setTranslation(newLocalTranslation);
-        else
-        {
-            osg::Matrix newMatrix = mRestLocalMatrix;
-            newMatrix.setTrans(newLocalTranslation);
-            node->setMatrix(newMatrix);
         }
 
         traverse(node, nv);

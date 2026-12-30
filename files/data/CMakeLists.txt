@@ -51,6 +51,46 @@ set(BUILTIN_DATA_FILES
     fonts/MysticCards.omwfont
     fonts/MysticCardsFontLicense.txt
 
+    # NatuPy breast-motion coefficients and licence (MIT, https://github.com/mino-minomushi/NatuPy), unmodified from
+    # NatuPy commit dfc65a6 (src/natupy/data); read by components/natupy for the "jiggle natupy" option
+    natupy/100_bikini.json
+    natupy/100_bra.json
+    natupy/100_none.json
+    natupy/100_sports.json
+    natupy/200_bikini.json
+    natupy/200_bra.json
+    natupy/200_none.json
+    natupy/200_sports.json
+    natupy/300_bikini.json
+    natupy/300_bra.json
+    natupy/300_none.json
+    natupy/300_sports.json
+    natupy/400_bikini.json
+    natupy/400_bra.json
+    natupy/400_none.json
+    natupy/400_sports.json
+    natupy/534.21_bikini.json
+    natupy/534.21_bra.json
+    natupy/534.21_none.json
+    natupy/534.21_sports.json
+    natupy/635.07_bikini.json
+    natupy/635.07_bra.json
+    natupy/635.07_none.json
+    natupy/635.07_sports.json
+    natupy/743.54_bikini.json
+    natupy/743.54_bra.json
+    natupy/743.54_none.json
+    natupy/743.54_sports.json
+    natupy/859.93_bikini.json
+    natupy/859.93_bra.json
+    natupy/859.93_none.json
+    natupy/859.93_sports.json
+    natupy/984.55_bikini.json
+    natupy/984.55_bra.json
+    natupy/984.55_none.json
+    natupy/984.55_sports.json
+    natupy/LICENSE
+
     # Default animation blending config
     animations/animation-config.yaml
 

@@ -305,6 +305,10 @@ add_component_dir (misc/strings
     algorithm conversion format lower
     )
 
+add_component_dir (natupy
+    drive swaymodel
+    )
+
 add_component_dir (stereo
     frustum multiview stereomanager types
     )
