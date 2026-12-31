@@ -394,10 +394,22 @@ namespace MWRender
         if (armsFound)
             armSwing = NatuPy::armSwing(armAngles[0], armAngles[1]);
 
-        const NatuPy::Vec3& tip = n.mModel->step(dt, drive, armSwing)[NatuPy::sTip];
+        // NatuPy is fitted to real tissue, which quivers at 3-7 Hz and settles within half a second; at a lower tempo its
+        // time runs slower than the game's, so it swings at the same size, with the same number of swings, but slower.
+        const double tempo = Settings::game().mJiggleNatuPyTempo.get();
+        const NatuPy::Vec3& tip = n.mModel->step(dt * tempo, drive, armSwing)[NatuPy::sTip];
         // The bone moves the flesh at the anchor by the weight painted there, so it has to move 1 / weight as far.
         const double gain = toWorld * mFrame->mWeightGain * Settings::game().mJiggleNatuPyIntensity.get();
-        const osg::Vec3d displacement = (axes[0] * tip[0] + axes[1] * tip[1] + axes[2] * tip[2]) * gain;
+        osg::Vec3d displacement = (axes[0] * tip[0] + axes[1] * tip[1] + axes[2] * tip[2]) * gain;
+        // Like the spring's swing, soft-limited so that the flesh at the anchor moves at most "jiggle bone max
+        // displacement" units: NatuPy has no limit of its own, and a jerky animation or a frame hitch fed into it
+        // flung the breasts far out of shape.
+        const double limit = Settings::game().mJiggleBoneMaxDisplacement.get() * mFrame->mWeightGain;
+        const double length = displacement.length();
+        if (limit <= 0.0)
+            displacement = osg::Vec3d();
+        else if (length > 1e-9)
+            displacement *= limit * std::tanh(length / limit) / length;
         if (mDebug && (n.mDebugCounter++ % 60) == 0)
             Log(Debug::Warning) << "Jiggle NatuPy: node=" << node->getName() << " force=" << drive[0] << "," << drive[1]
                                 << "," << drive[2] << " spin=" << drive[3] << "," << drive[4] << "," << drive[5]

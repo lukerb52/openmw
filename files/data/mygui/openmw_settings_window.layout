@@ -1094,7 +1094,7 @@
                 <Widget type="ScrollView" skin="MW_ScrollView" position="0 2 362 384" align="Stretch" name="JiggleScrollView">
                     <Property key="CanvasAlign" value="Left Top"/>
                     <Property key="VisibleVScroll" value="true"/>
-                    <Property key="CanvasSize" value="344 1104"/>
+                    <Property key="CanvasSize" value="344 1200"/>
                     <Widget type="AutoSizedTextBox" skin="NormalText" position="6 4 330 18" align="Left Top">
                         <Property key="Caption" value="#{OMWEngine:JiggleBoneNote}"/>
                     </Widget>
@@ -1351,6 +1351,43 @@
                     <Widget type="HBox" position="6 840 336 28">
                         <Widget type="AutoSizedButton" skin="MW_Button">
                             <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy"/>
+                            <UserString key="SettingType" value="CheckButton"/>
+                        </Widget>
+                        <Widget type="AutoSizedTextBox" skin="SandText">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPy}"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyTooltip}"/>
+                        </Widget>
+                    </Widget>
+                    <Widget type="TextBox" skin="NormalText" position="6 870 330 18" align="Left Top" name="JiggleNatuPyTempoText"/>
+                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 890 330 18" align="Left Top" name="JiggleNatuPyTempoSlider">
+                        <Property key="Range" value="1000"/>
+                        <Property key="Page" value="50"/>
+                        <UserString key="SettingType" value="Slider"/>
+                        <UserString key="SettingCategory" value="Game"/>
+                        <UserString key="SettingName" value="jiggle natupy tempo"/>
+                        <UserString key="SettingValueType" value="Float"/>
+                        <UserString key="SettingMin" value="0.1"/>
+                        <UserString key="SettingMax" value="1"/>
+                        <UserString key="SettingLabelWidget" value="JiggleNatuPyTempoText"/>
+                        <UserString key="SettingLabelCaption" value="JiggleNatuPyTempoValue"/>
+                        <UserString key="ToolTipType" value="Layout"/>
+                        <UserString key="ToolTipLayout" value="TextToolTip"/>
+                        <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyTempoTooltip}"/>
+                    </Widget>
+                    <Widget type="TextBox" skin="SandText" position="6 910 330 18" align="Left Top">
+                        <Property key="Caption" value="#{OMWEngine:JiggleNatuPyTempoLow}"/>
+                        <Property key="TextAlign" value="Left"/>
+                    </Widget>
+                    <Widget type="TextBox" skin="SandText" position="6 910 330 18" align="Left Top">
+                        <Property key="Caption" value="#{OMWEngine:JiggleNatuPyTempoHigh}"/>
+                        <Property key="TextAlign" value="Right"/>
+                    </Widget>
+                    <Widget type="HBox" position="6 936 336 28">
+                        <Widget type="AutoSizedButton" skin="MW_Button">
+                            <UserString key="SettingCategory" value="Game"/>
                             <UserString key="SettingName" value="jiggle thigh"/>
                             <UserString key="SettingType" value="CheckButton"/>
                         </Widget>
@@ -1361,7 +1398,7 @@
                             <UserString key="Caption_Text" value="#{OMWEngine:JiggleThighTooltip}"/>
                         </Widget>
                     </Widget>
-                    <Widget type="HBox" position="6 870 336 28">
+                    <Widget type="HBox" position="6 966 336 28">
                         <Widget type="AutoSizedButton" skin="MW_Button">
                             <UserString key="SettingCategory" value="Game"/>
                             <UserString key="SettingName" value="jiggle bone self collision"/>
@@ -1374,7 +1411,7 @@
                             <UserString key="Caption_Text" value="#{OMWEngine:JiggleSelfCollisionTooltip}"/>
                         </Widget>
                     </Widget>
-                    <Widget type="HBox" position="6 900 336 28">
+                    <Widget type="HBox" position="6 996 336 28">
                         <Widget type="AutoSizedButton" skin="MW_Button">
                             <UserString key="SettingCategory" value="Game"/>
                             <UserString key="SettingName" value="jiggle seam welding"/>
@@ -1387,7 +1424,7 @@
                             <UserString key="Caption_Text" value="#{OMWEngine:JiggleSeamWeldingTooltip}"/>
                         </Widget>
                     </Widget>
-                    <Widget type="HBox" position="6 930 336 28">
+                    <Widget type="HBox" position="6 1026 336 28">
                         <Widget type="AutoSizedButton" skin="MW_Button">
                             <UserString key="SettingCategory" value="Game"/>
                             <UserString key="SettingName" value="jiggle player enabled"/>
@@ -1400,7 +1437,7 @@
                             <UserString key="Caption_Text" value="#{OMWEngine:JigglePlayerEnabledTooltip}"/>
                         </Widget>
                     </Widget>
-                    <Widget type="HBox" position="6 960 336 28">
+                    <Widget type="HBox" position="6 1056 336 28">
                         <Widget type="AutoSizedButton" skin="MW_Button">
                             <UserString key="SettingCategory" value="Game"/>
                             <UserString key="SettingName" value="options menu real time"/>
@@ -1413,19 +1450,19 @@
                             <UserString key="Caption_Text" value="#{OMWEngine:OptionsMenuRealTimeTooltip}"/>
                         </Widget>
                     </Widget>
-                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 996 336 24" align="Left Top" name="JiggleOffsetResetButton">
+                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1092 336 24" align="Left Top" name="JiggleOffsetResetButton">
                         <Property key="Caption" value="#{OMWEngine:JiggleResetCurrentWornOffset}"/>
                         <UserString key="ToolTipType" value="Layout"/>
                         <UserString key="ToolTipLayout" value="TextToolTip"/>
                         <UserString key="Caption_Text" value="#{OMWEngine:JiggleResetCurrentWornOffsetTooltip}"/>
                     </Widget>
-                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1026 336 24" align="Left Top" name="BakeBreastToNifButton">
+                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1122 336 24" align="Left Top" name="BakeBreastToNifButton">
                         <Property key="Caption" value="#{OMWEngine:JiggleBakeBreastToNif}"/>
                         <UserString key="ToolTipType" value="Layout"/>
                         <UserString key="ToolTipLayout" value="TextToolTip"/>
                         <UserString key="Caption_Text" value="#{OMWEngine:JiggleBakeBreastToNifTooltip}"/>
                     </Widget>
-                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1058 336 28" align="Left Top" name="JiggleAdvancedPanelToggle">
+                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1154 336 28" align="Left Top" name="JiggleAdvancedPanelToggle">
                         <Property key="Caption" value="Advanced Jiggle Setup / NPC List..."/>
                         <UserString key="ToolTipType" value="Layout"/>
                         <UserString key="ToolTipLayout" value="TextToolTip"/>

@@ -175,7 +175,8 @@ for the player and the NPCs listed in `jiggle npc enabled names`.
    sideways fades to 0. If the bones are not found, the input is 0.
 4. **The output:** N3's displacement is scaled by 69.99 × the actor's scale × the weight gain (1 / 0.25 = 4, because
    the cone paints at most 25% weight at the anchor) × `jiggle natupy intensity`. It moves the bone on top of the Z
-   offset. NatuPy's own limits apply; the spring's sliders do not.
+   offset. The spring's `jiggle bone max displacement` soft-limits how far the flesh at the anchor moves (tanh, as for
+   the spring's swing); the other spring sliders do not apply.
 5. **The size** is `jiggle natupy volume`, or, at 0, the NatuPy size whose tip stands out of its top row (N3 − T1/T2)
    by the amount closest to the bone's measured protrusion. It falls back to 400 mL when that cannot be measured.
 
@@ -191,6 +192,13 @@ Only auto-rigged breast bones use NatuPy. Butt, thigh and pre-rigged bones alway
 | `jiggle natupy softness` | `1` | 1–2: a wider sway |
 | `jiggle natupy damping` | `1` | 1 down to 0.25: the sway lasts longer |
 | `jiggle natupy intensity` | `1` | Scale on the displacement |
+| `jiggle natupy tempo` | `0.3` | How fast NatuPy's time runs (0.1–1); slider on the Jiggle tab |
+
+As fitted (tempo 1), NatuPy's tip rings at about 5–7 Hz (400 mL) or 3.4 Hz (984.55 mL) after a hop, and settles
+within 0.4–1.9 s, measured offline with `SwayModel` alone. That reads as a quiver in game, not a swing. Softness
+slows it only to about 3.4 Hz while nearly doubling its size, and damping changes how long it rings, not how fast.
+The tempo runs the model on stretched time (`step(dt × tempo)`), which keeps the size and the number of swings:
+at 0.3, 400 mL swings at about 1.5 Hz and 984.55 mL at about 1.1 Hz, close to the spring's 1.0–1.4 Hz.
 
 With `jiggle bone debug = true`, each NatuPy bone logs its chosen size once, then its input and tip displacement
 (mm) every 60 frames.
@@ -219,7 +227,8 @@ From the original list, not done:
 - **Left/right contact:** possible now that the sides differ, but NatuPy already covers the sway, so the value is
   low.
 - **An `addImpulse` Lua hook.**
-- **Options-menu controls for the NatuPy settings:** they are `settings.cfg`-only, like the verlet settings.
+- **Options-menu controls for the other NatuPy settings:** `jiggle natupy` has a checkbox on the Jiggle tab; volume,
+  condition, softness, damping and intensity are `settings.cfg`-only, like the verlet settings.
 
 ## Licences
 

@@ -347,6 +347,14 @@ OptionsMenuRealTimeTooltip: |-
 JigglePlayerEnabled: "Jiggle for the Player"
 JigglePlayerEnabledTooltip: |-
     Body jiggle for your own character. NPCs never jiggle unless they are on the NPC list: add them in Advanced Jiggle Setup / NPC List, or click one with the console open and press Add to Jiggle.
+JiggleNatuPy: "NatuPy Breast Motion"
+JiggleNatuPyTooltip: |-
+    Auto-rigged breasts follow NatuPy, a model fitted to simulations of a real body, instead of the spring. The breast sliders of the spring then do nothing, except Max Displacement, which still limits how far the breasts move. Needs Auto Rig. Size, support and strength are set in settings.cfg (jiggle natupy volume, condition, softness, damping, intensity).
+JiggleNatuPyTempoValue: "NatuPy Tempo ({value, number, ::.00})"
+JiggleNatuPyTempoLow: "Slow Swing"
+JiggleNatuPyTempoHigh: "As Fitted"
+JiggleNatuPyTempoTooltip: |-
+    How fast NatuPy breast motion plays. At 1, as fitted to real tissue, the breasts quiver quickly and settle within half a second. Lower values slow each swing down without making it bigger; 0.3 swings at about the speed of the spring.
 JiggleThigh: "Thigh Jiggle"
 JiggleThighTooltip: |-
     Also jiggles the upper-thigh flesh, mirroring the breast jiggle with the same spring, gravity and softness settings. Auto-rigs L/R thigh jiggle bones onto female bodies that lack them.

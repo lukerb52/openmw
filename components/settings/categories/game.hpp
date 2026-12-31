@@ -231,6 +231,9 @@ namespace Settings
         // Scale on the displacement; 1 = the tip moves as far as NatuPy computes.
         SettingValue<float> mJiggleNatuPyIntensity{ mIndex, "Game", "jiggle natupy intensity",
             makeClampSanitizerFloat(0.f, 4.f) };
+        // How fast NatuPy's time runs against the game's: 1 = as fitted (a 3-7 Hz quiver), lower = a slower swing.
+        SettingValue<float> mJiggleNatuPyTempo{ mIndex, "Game", "jiggle natupy tempo",
+            makeClampSanitizerFloat(0.1f, 1.f) };
     };
 }
 
