@@ -59,6 +59,12 @@ namespace NatuPy
             const double k = angle < 1e-6 ? 0.5 : angle / (2 * sine);
             return { k * axis[0], k * axis[1], k * axis[2] };
         }
+
+        // The weight of the new value in a first-order lag with time constant tau, over dt; 1 = no lag.
+        double lagWeight(double dt, double tau)
+        {
+            return tau > 0 ? -std::expm1(-dt / tau) : 1.0;
+        }
     }
 
     double armSwing(double leftDegrees, double rightDegrees)
@@ -66,29 +72,65 @@ namespace NatuPy
         return std::clamp((leftDegrees - rightDegrees) / sArmSwingDegrees, -1.0, 1.0);
     }
 
-    DriveTracker::DriveTracker(double smoothing)
-        : mSmoothing(smoothing)
+    Drive makeDrive(const ThoraxMotion& motion, const std::array<Vec3, 3>& axes, const DriveScales& scales)
     {
+        Drive drive{};
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            const double upright = i == 1 ? -sGravity : 0.0;
+            const double gravity = -sGravity * axes[i][2];
+            drive[i] = (1 + scales.mSag) * (upright + scales.mGravity * (gravity - upright))
+                - scales.mMotion * motion.mAcceleration[i];
+            drive[3 + i] = scales.mMotion * motion.mSpin[i];
+            drive[6 + i] = scales.mMotion * motion.mSpinAcceleration[i];
+        }
+        return drive;
+    }
+
+    DriveTracker::DriveTracker(double animation, double steps)
+        : mAnimation(animation)
+        , mSteps(steps)
+    {
+    }
+
+    void DriveTracker::setSmoothing(double animation, double steps)
+    {
+        mAnimation = animation;
+        mSteps = steps;
     }
 
     void DriveTracker::reset()
     {
         mHasPose = mHasVelocity = mHasSpin = false;
         mAcceleration = {};
+        mBaseAcceleration = {};
         mSpinAcceleration = {};
     }
 
-    Drive DriveTracker::update(double dt, const Vec3& origin, const std::array<Vec3, 3>& axes, const Vec3& gravity)
+    ThoraxMotion DriveTracker::track(double dt, const Vec3& base, const Vec3& offset, const std::array<Vec3, 3>& axes)
     {
         if (mHasPose && dt > 0)
         {
-            const double smoothing = -std::expm1(-dt / mSmoothing);
-            Vec3 velocity;
+            const double animationLag = lagWeight(dt, mAnimation);
+            const double stepLag = lagWeight(dt, mSteps);
+            Vec3 velocity, baseVelocity;
             for (std::size_t i = 0; i < 3; ++i)
-                velocity[i] = (origin[i] - mOrigin[i]) / dt;
+            {
+                velocity[i] = (offset[i] - mOffset[i]) / dt;
+                baseVelocity[i] = (base[i] - mBase[i]) / dt;
+            }
             if (mHasVelocity)
                 for (std::size_t i = 0; i < 3; ++i)
-                    mAcceleration[i] += ((velocity[i] - mVelocity[i]) / dt - mAcceleration[i]) * smoothing;
+                {
+                    mAcceleration[i] += ((velocity[i] - mVelocity[i]) / dt - mAcceleration[i]) * animationLag;
+                    // The base's velocity is lagged before it is differentiated, and its acceleration again: a move
+                    // made in one frame becomes a push spread over about two time constants.
+                    const double smoothed = mBaseVelocity[i] + (baseVelocity[i] - mBaseVelocity[i]) * stepLag;
+                    mBaseAcceleration[i] += ((smoothed - mBaseVelocity[i]) / dt - mBaseAcceleration[i]) * stepLag;
+                    mBaseVelocity[i] = smoothed;
+                }
+            else
+                mBaseVelocity = baseVelocity;
             mVelocity = velocity;
             mHasVelocity = true;
 
@@ -104,20 +146,29 @@ namespace NatuPy
                 spin[i] = angle[i] / dt;
             if (mHasSpin)
                 for (std::size_t i = 0; i < 3; ++i)
-                    mSpinAcceleration[i] += ((spin[i] - mSpin[i]) / dt - mSpinAcceleration[i]) * smoothing;
+                    mSpinAcceleration[i] += ((spin[i] - mSpin[i]) / dt - mSpinAcceleration[i]) * animationLag;
             mSpin = spin;
             mHasSpin = true;
         }
-        mOrigin = origin;
+        mBase = base;
+        mOffset = offset;
         mAxes = axes;
         mHasPose = true;
 
-        // Specific force: gravity minus the acceleration, seen from the thorax.
-        const Vec3 acceleration = clampLength(mAcceleration, sMaxAcceleration);
-        const Vec3 force = { gravity[0] - acceleration[0], gravity[1] - acceleration[1], gravity[2] - acceleration[2] };
-        const Vec3 spin = clampLength(mSpin, sMaxSpin);
-        const Vec3 spinAcceleration = clampLength(mSpinAcceleration, sMaxSpinAcceleration);
-        return { dot(force, axes[0]), dot(force, axes[1]), dot(force, axes[2]), spin[0], spin[1], spin[2],
-            spinAcceleration[0], spinAcceleration[1], spinAcceleration[2] };
+        Vec3 acceleration;
+        for (std::size_t i = 0; i < 3; ++i)
+            acceleration[i] = mAcceleration[i] + mBaseAcceleration[i];
+        acceleration = clampLength(acceleration, sMaxAcceleration);
+        ThoraxMotion motion;
+        for (std::size_t i = 0; i < 3; ++i)
+            motion.mAcceleration[i] = dot(acceleration, axes[i]);
+        motion.mSpin = clampLength(mSpin, sMaxSpin);
+        motion.mSpinAcceleration = clampLength(mSpinAcceleration, sMaxSpinAcceleration);
+        return motion;
+    }
+
+    Drive DriveTracker::update(double dt, const Vec3& origin, const std::array<Vec3, 3>& axes)
+    {
+        return makeDrive(track(dt, Vec3{}, origin, axes), axes);
     }
 }

@@ -95,6 +95,8 @@ namespace MWRender
 
         // NatuPy's 400 mL coefficients, used when a body's size cannot be measured.
         constexpr std::size_t sNatuPyDefaultVolume = 3;
+        // Lag on the accelerations of the animated motion fed to NatuPy (the chest relative to the actor's root).
+        constexpr double sNatuPyAnimationSmoothing = 0.025;
 
         // The coefficients of one NatuPy size and condition, read once from resources/vfs/natupy (files/data/natupy in
         // the source). A missing or broken file is reported once and gives nullptr.
@@ -286,7 +288,7 @@ namespace MWRender
     std::optional<osg::Vec3f> JiggleBoneController::natuPyDisplacement(osg::MatrixTransform* node,
         const osg::NodePath& nodePath, const osg::Matrix& parentWorld, double realDt, double dt)
     {
-        if (!mFrame || mBoneKind != BoneKind::Breast || !Settings::game().mJiggleNatuPy.get())
+        if (!mFrame || mBoneKind != BoneKind::Breast || Settings::game().mJiggleMode.get() != "natupy")
         {
             mNatuPy.reset();
             return std::nullopt;
@@ -343,17 +345,34 @@ namespace MWRender
         const osg::Vec3d origin
             = anchor - (axes[0] * tipRest[0] + axes[1] * tipRest[1] + axes[2] * tipRest[2]) * toWorld;
 
-        // NatuPy's input, in metres and seconds and in the thorax frame (x left, y up, z forward): the specific force
-        // (gravity minus acceleration), the angular velocity and the angular acceleration.
+        // NatuPy's input, in the thorax frame (x left, y up, z forward): the specific force (gravity minus
+        // acceleration), the angular velocity and the angular acceleration. Positions are measured in metres scaled so
+        // that the game's gravity (8.96 m/s^2 at 69.99 units per metre) reads as NatuPy's 9.81 m/s^2: standing still
+        // is then exactly NatuPy's rest, and a jump exactly weightless. The base is the actor's root, which the game's
+        // physics moves (a stair step, a take-off or a landing takes one frame there); the rest is animation.
         if (n.mHasPose && (origin - n.mOrigin).length2() > sTeleportResetDistance * sTeleportResetDistance)
             n.resetMotion();
         n.mOrigin = origin;
         n.mHasPose = true;
         const auto toNatuPy
             = [](const osg::Vec3d& v, double k) { return NatuPy::Vec3{ v.x() * k, v.y() * k, v.z() * k }; };
-        const NatuPy::Drive drive = n.mTracker.update(realDt, toNatuPy(origin, 1.0 / Constants::UnitsPerMeter),
-            { toNatuPy(axes[0], 1.0), toNatuPy(axes[1], 1.0), toNatuPy(axes[2], 1.0) },
-            { 0.0, 0.0, -NatuPy::sGravity });
+        const std::optional<osg::Matrix> skeletonWorld = findSkeletonWorld(nodePath);
+        const osg::Vec3d base = skeletonWorld ? osg::Vec3d(skeletonWorld->getTrans()) : origin;
+        const double toNatuPyUnits = NatuPy::sGravity / (Constants::GravityConst * Constants::UnitsPerMeter);
+        const std::array<NatuPy::Vec3, 3> thoraxAxes
+            = { toNatuPy(axes[0], 1.0), toNatuPy(axes[1], 1.0), toNatuPy(axes[2], 1.0) };
+        n.mTracker.setSmoothing(
+            sNatuPyAnimationSmoothing, Settings::game().mJiggleNatuPyStepSoftening.get() / 1000.0);
+        const NatuPy::ThoraxMotion motion = n.mTracker.track(
+            realDt, toNatuPy(base, toNatuPyUnits), toNatuPy(origin - base, toNatuPyUnits), thoraxAxes);
+        // Motion, gravity and sag are scaled apart (NatuPy::makeDrive): gravity only counts as it turns away from
+        // upright, so standing still always shows the modelled shape whatever the sliders, and sag is a steady
+        // extra pull that turns with the body.
+        NatuPy::DriveScales scales;
+        scales.mMotion = Settings::game().mJiggleNatuPyMotion.get();
+        scales.mGravity = Settings::game().mJiggleNatuPyGravity.get();
+        scales.mSag = Settings::game().mJiggleNatuPySag.get();
+        const NatuPy::Drive drive = NatuPy::makeDrive(motion, thoraxAxes, scales);
 
         // The arm swing (arm_swing() in NatuPy's drive.py) from the forward swing of the two upper arms. The arm
         // bones hang below the parent bone (Spine2 > Neck > Clavicle > UpperArm).
@@ -392,19 +411,25 @@ namespace MWRender
                 = osg::RadiansToDegrees(std::atan2(forward, -up)) * std::clamp((sagittal - 0.3) / 0.3, 0.0, 1.0);
         }
         if (armsFound)
-            armSwing = NatuPy::armSwing(armAngles[0], armAngles[1]);
+            armSwing = std::clamp(
+                NatuPy::armSwing(armAngles[0], armAngles[1]) * Settings::game().mJiggleNatuPyArmSwing.get(), -1.0, 1.0);
 
-        // NatuPy is fitted to real tissue, which quivers at 3-7 Hz and settles within half a second; at a lower tempo its
-        // time runs slower than the game's, so it swings at the same size, with the same number of swings, but slower.
+        // As fitted (to finite element analysis of one body), NatuPy rings at several Hz: a quiver. At a lower tempo
+        // its time runs slower than the game's, so it rings tempo times as fast and 1 / tempo times as long. It also
+        // meets the game's motion 1 / tempo times faster, so the size changes too: walking sways more, a one-frame
+        // jolt less.
         const double tempo = Settings::game().mJiggleNatuPyTempo.get();
         const NatuPy::Vec3& tip = n.mModel->step(dt * tempo, drive, armSwing)[NatuPy::sTip];
         // The bone moves the flesh at the anchor by the weight painted there, so it has to move 1 / weight as far.
-        const double gain = toWorld * mFrame->mWeightGain * Settings::game().mJiggleNatuPyIntensity.get();
+        const double gain = toWorld * mFrame->mWeightGain;
         osg::Vec3d displacement = (axes[0] * tip[0] + axes[1] * tip[1] + axes[2] * tip[2]) * gain;
-        // Like the spring's swing, soft-limited so that the flesh at the anchor moves at most "jiggle bone max
-        // displacement" units: NatuPy has no limit of its own, and a jerky animation or a frame hitch fed into it
-        // flung the breasts far out of shape.
-        const double limit = Settings::game().mJiggleBoneMaxDisplacement.get() * mFrame->mWeightGain;
+        // Soft-limited so that the flesh at the anchor moves at most the range: NatuPy's own limit lets its tip move
+        // 14-17 cm (10-12 units), and a jerky animation or a frame hitch fed into it flung the breasts far out of
+        // shape. Bigger sizes get more room, with the square root of the volume, as measured running motion grows with
+        // cup size (Wood et al. 2012, about 4 cm for A to 10 cm for G cups, peak to peak).
+        const double range = Settings::game().mJiggleNatuPyRange.get()
+            * std::sqrt(NatuPy::sVolumesMl[n.mVolume] / NatuPy::sVolumesMl[sNatuPyDefaultVolume]) * scale;
+        const double limit = range * mFrame->mWeightGain;
         const double length = displacement.length();
         if (limit <= 0.0)
             displacement = osg::Vec3d();
@@ -414,7 +439,7 @@ namespace MWRender
             Log(Debug::Warning) << "Jiggle NatuPy: node=" << node->getName() << " force=" << drive[0] << "," << drive[1]
                                 << "," << drive[2] << " spin=" << drive[3] << "," << drive[4] << "," << drive[5]
                                 << " arm=" << armSwing << " tipMm=" << tip[0] * 1000 << "," << tip[1] * 1000 << ","
-                                << tip[2] * 1000;
+                                << tip[2] * 1000 << " range=" << range;
         return osg::Vec3f(displacement);
     }
 

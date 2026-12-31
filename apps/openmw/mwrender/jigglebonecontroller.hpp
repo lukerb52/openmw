@@ -54,7 +54,7 @@ namespace MWRender
     /// rigid, undriven child bone) - its NIF bind-pose local transform is treated
     /// as the "rest" position the spring continuously pulls back toward.
     ///
-    /// With "jiggle natupy" on, auto-rigged breast bones are driven by NatuPy (components/natupy) instead of the
+    /// In the "natupy" jiggle mode, auto-rigged breast bones are driven by NatuPy (components/natupy) instead of the
     /// spring: a model fitted to finite element analysis, fed with the motion of the chest.
     class JiggleBoneController : public SceneUtil::NodeCallback<JiggleBoneController, osg::MatrixTransform*>
     {

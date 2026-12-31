@@ -37,6 +37,7 @@
 #include <components/misc/nifbonewriter.hpp>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/myguiplatform/myguitexture.hpp>
+#include <components/natupy/swaymodel.hpp>
 #include <components/resource/resourcesystem.hpp>
 #include <components/resource/scenemanager.hpp>
 #include <components/sceneutil/lightmanager.hpp>
@@ -326,6 +327,17 @@ namespace MWGui
         getWidget(mLightsResetButton, "LightsResetButton");
         getWidget(mJiggleOffsetResetButton, "JiggleOffsetResetButton");
         createJigglePreviewWidgets();
+        getWidget(mJiggleModeCombo, "JiggleModeCombo");
+        getWidget(mJiggleNatuPyConditionCombo, "JiggleNatuPyConditionCombo");
+        getWidget(mJiggleModeDescription, "JiggleModeDescription");
+        getWidget(mJiggleSpringHeading, "JiggleSpringHeading");
+        getWidget(mJiggleNatuPyPanel, "JiggleNatuPyPanel");
+        getWidget(mJiggleSpringPanel, "JiggleSpringPanel");
+        getWidget(mJiggleCommonPanel, "JiggleCommonPanel");
+        mJiggleModeCombo->eventComboChangePosition += MyGUI::newDelegate(this, &SettingsWindow::onJiggleModeChanged);
+        mJiggleNatuPyConditionCombo->eventComboChangePosition
+            += MyGUI::newDelegate(this, &SettingsWindow::onJiggleNatuPyConditionChanged);
+        layoutJiggleTab();
         getWidget(mJiggleRetargetButton, "JiggleRetargetButton");
         mJiggleRetargetButton->eventMouseButtonClick
             += MyGUI::newDelegate(this, &SettingsWindow::onJiggleRetargetClicked);
@@ -614,7 +626,8 @@ namespace MWGui
 
     namespace
     {
-        constexpr const char* sJigglePreviewMotionNames[] = { "Still", "Walk", "Run", "Bounce" };
+        constexpr const char* sJigglePreviewMotionNames[] = { "Still", "Walk", "Run", "Bounce", "Tilt" };
+        constexpr int sJigglePreviewMotionCount = 5;
         constexpr const char* sJigglePreviewViewNames[] = { "Front", "Side", "Back", "Chest" };
         constexpr int sJigglePreviewSidebar = 366; // x where the preview starts: right of the slider column
     }
@@ -639,7 +652,8 @@ namespace MWGui
         mJigglePreviewMotionButton->setUserString("ToolTipType", "Layout");
         mJigglePreviewMotionButton->setUserString("ToolTipLayout", "TextToolTip");
         mJigglePreviewMotionButton->setUserString("Caption_Text",
-            "How the preview moves. Bounce hops in place, so you can watch the spring overshoot and settle.");
+            "How the preview moves. Bounce hops in place, so you can watch the breasts overshoot and settle. Tilt "
+            "bends forward and back, then to each side, so you can watch gravity.");
         mJigglePreviewViewButton->setUserString("ToolTipType", "Layout");
         mJigglePreviewViewButton->setUserString("ToolTipLayout", "TextToolTip");
         mJigglePreviewViewButton->setUserString("Caption_Text", "Camera: front, side, back or a chest close-up.");
@@ -733,7 +747,7 @@ namespace MWGui
 
     void SettingsWindow::onJigglePreviewMotionClicked(MyGUI::Widget* /*sender*/)
     {
-        mJigglePreviewMotion = (mJigglePreviewMotion + 1) % 4;
+        mJigglePreviewMotion = (mJigglePreviewMotion + 1) % sJigglePreviewMotionCount;
         updateJigglePreviewCaptions();
         if (mJigglePreview)
             mJigglePreview->setMotion(static_cast<MWRender::JigglePreview::Motion>(mJigglePreviewMotion));
@@ -745,6 +759,52 @@ namespace MWGui
         updateJigglePreviewCaptions();
         if (mJigglePreview)
             mJigglePreview->setView(static_cast<MWRender::JigglePreview::View>(mJigglePreviewView));
+    }
+
+    void SettingsWindow::layoutJiggleTab()
+    {
+        const bool natuPy = Settings::game().mJiggleMode.get() == "natupy";
+        mJiggleModeCombo->setIndexSelected(natuPy ? 1 : 0);
+        const std::string& condition = Settings::game().mJiggleNatuPyCondition.get();
+        for (std::size_t i = 0; i < NatuPy::sConditions.size(); ++i)
+            if (NatuPy::sConditions[i] == condition && i < mJiggleNatuPyConditionCombo->getItemCount())
+                mJiggleNatuPyConditionCombo->setIndexSelected(i);
+
+        mJiggleModeDescription->setCaptionWithReplacing(natuPy ? "#{OMWEngine:JiggleModeNatuPyDescription}"
+                                                               : "#{OMWEngine:JiggleModeClassicDescription}");
+        mJiggleSpringHeading->setCaptionWithReplacing(
+            natuPy ? "#{OMWEngine:JiggleSpringHeadingNatuPy}" : "#{OMWEngine:JiggleSpringHeadingClassic}");
+
+        // The panels stack from where the NatuPy panel sits in the layout; the NatuPy panel only shows in its mode.
+        constexpr int gap = 10;
+        int top = mJiggleNatuPyPanel->getTop();
+        mJiggleNatuPyPanel->setVisible(natuPy);
+        if (natuPy)
+            top += mJiggleNatuPyPanel->getHeight() + gap;
+        mJiggleSpringPanel->setPosition(mJiggleSpringPanel->getLeft(), top);
+        top += mJiggleSpringPanel->getHeight() + gap;
+        mJiggleCommonPanel->setPosition(mJiggleCommonPanel->getLeft(), top);
+        top += mJiggleCommonPanel->getHeight();
+        mJiggleScrollView->setVisibleVScroll(false);
+        mJiggleScrollView->setCanvasSize(mJiggleScrollView->getCanvasSize().width, top + 6);
+        mJiggleScrollView->setVisibleVScroll(true);
+    }
+
+    void SettingsWindow::onJiggleModeChanged(MyGUI::ComboBox* /*sender*/, size_t pos)
+    {
+        if (pos == MyGUI::ITEM_NONE)
+            return;
+        Settings::game().mJiggleMode.set(pos == 1 ? "natupy" : "classic");
+        apply();
+        layoutJiggleTab();
+    }
+
+    void SettingsWindow::onJiggleNatuPyConditionChanged(MyGUI::ComboBox* /*sender*/, size_t pos)
+    {
+        if (pos >= NatuPy::sConditions.size())
+            return;
+        Settings::game().mJiggleNatuPyCondition.set(std::string(NatuPy::sConditions[pos]));
+        apply();
     }
 
     namespace
@@ -1498,6 +1558,10 @@ namespace MWGui
                 else if (valueType == "Float")
                 {
                     const std::string_view settingName = getSettingName(scroller);
+                    // NatuPy has nine sizes, so its size slider snaps to them; the far left means "from the body".
+                    if (settingName == "jiggle natupy volume")
+                        value = value < 50.f ? 0.f
+                                             : static_cast<float>(NatuPy::sVolumesMl[NatuPy::nearestVolume(value)]);
                     Settings::get<float>(getSettingCategory(scroller), settingName).set(value);
                     argNames.emplace_back("value");
                     args.emplace_back(value);
@@ -1836,6 +1900,7 @@ namespace MWGui
         updateVSyncModeSettings();
         resetScrollbars();
         renderScriptSettings();
+        layoutJiggleTab();
         updateJigglePreview(true);
         MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mOkButton);
     }

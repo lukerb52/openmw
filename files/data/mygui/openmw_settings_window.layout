@@ -1094,381 +1094,659 @@
                 <Widget type="ScrollView" skin="MW_ScrollView" position="0 2 362 384" align="Stretch" name="JiggleScrollView">
                     <Property key="CanvasAlign" value="Left Top"/>
                     <Property key="VisibleVScroll" value="true"/>
-                    <Property key="CanvasSize" value="344 1200"/>
+                    <Property key="CanvasSize" value="344 1300"/>
                     <Widget type="AutoSizedTextBox" skin="NormalText" position="6 4 330 18" align="Left Top">
                         <Property key="Caption" value="#{OMWEngine:JiggleBoneNote}"/>
                     </Widget>
                     <Widget type="Button" skin="MW_Button" position="6 28 330 26" align="Left Top" name="JiggleRetargetButton">
                         <Property key="Caption" value="Retarget Jiggle: Front / Back View"/>
                     </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 62 330 18" align="Left Top" name="JiggleStiffnessText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 82 330 18" align="Left Top" name="JiggleStiffnessSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone stiffness"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="10"/>
-                        <UserString key="SettingMax" value="500"/>
-                        <UserString key="SettingLabelWidget" value="JiggleStiffnessText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleStiffnessValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 102 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleStiffnessLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 102 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleStiffnessHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 128 330 18" align="Left Top" name="JiggleDampingText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 148 330 18" align="Left Top" name="JiggleDampingSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone damping"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="50"/>
-                        <UserString key="SettingLabelWidget" value="JiggleDampingText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleDampingValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 168 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleDampingLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 168 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleDampingHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 194 330 18" align="Left Top" name="JiggleMaxDisplacementText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 214 330 18" align="Left Top" name="JiggleMaxDisplacementSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone max displacement"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="10"/>
-                        <UserString key="SettingLabelWidget" value="JiggleMaxDisplacementText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleMaxDisplacementValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 234 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleMaxDisplacementLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 234 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleMaxDisplacementHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 260 330 18" align="Left Top" name="JiggleGravityText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 280 330 18" align="Left Top" name="JiggleGravitySlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone gravity"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="600"/>
-                        <UserString key="SettingLabelWidget" value="JiggleGravityText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleGravityValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 300 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleGravityLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 300 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleGravityHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 326 330 18" align="Left Top" name="JiggleSoftnessText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 346 330 18" align="Left Top" name="JiggleSoftnessSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone softness"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="100"/>
-                        <UserString key="SettingLabelWidget" value="JiggleSoftnessText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleSoftnessValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 366 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleSoftnessLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 366 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleSoftnessHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 392 330 18" align="Left Top" name="JiggleQuicknessText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 412 330 18" align="Left Top" name="JiggleQuicknessSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone quickness"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="100"/>
-                        <UserString key="SettingLabelWidget" value="JiggleQuicknessText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleQuicknessValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 432 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleQuicknessLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 432 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleQuicknessHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 458 330 18" align="Left Top" name="JiggleMassResponseText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 478 330 18" align="Left Top" name="JiggleMassResponseSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone mass response"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="2"/>
-                        <UserString key="SettingLabelWidget" value="JiggleMassResponseText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleMassResponseValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 498 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleMassResponseLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 498 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleMassResponseHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 524 330 18" align="Left Top" name="JiggleBreastZOffsetText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 544 330 18" align="Left Top" name="JiggleBreastZOffsetSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone breast z offset"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="-50"/>
-                        <UserString key="SettingMax" value="50"/>
-                        <UserString key="SettingLabelWidget" value="JiggleBreastZOffsetText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleBreastZOffsetValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 564 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleBreastZOffsetLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 564 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleBreastZOffsetHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 590 330 18" align="Left Top" name="JiggleButtZOffsetText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 610 330 18" align="Left Top" name="JiggleButtZOffsetSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone butt z offset"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="-50"/>
-                        <UserString key="SettingMax" value="50"/>
-                        <UserString key="SettingLabelWidget" value="JiggleButtZOffsetText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleButtZOffsetValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 630 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleButtZOffsetLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 630 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleButtZOffsetHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 656 330 18" align="Left Top" name="JiggleSelfCollisionLimitText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 676 330 18" align="Left Top" name="JiggleSelfCollisionLimitSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone self collision limit"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="20"/>
-                        <UserString key="SettingLabelWidget" value="JiggleSelfCollisionLimitText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleSelfCollisionLimitValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 696 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleSelfCollisionLimitLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 696 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleSelfCollisionLimitHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 722 330 18" align="Left Top" name="JiggleSideText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 742 330 18" align="Left Top" name="JiggleSideSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle bone side"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0"/>
-                        <UserString key="SettingMax" value="3"/>
-                        <UserString key="SettingLabelWidget" value="JiggleSideText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleSideValue"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 762 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleSideLow}"/>
-                        <Property key="TextAlign" value="Left"/>
-                    </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 762 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleSideHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
-                    </Widget>
-                    <Widget type="AutoSizedTextBox" skin="NormalText" position="6 788 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleTogglesNote}"/>
-                    </Widget>
-                    <Widget type="HBox" position="6 810 336 28">
-                        <Widget type="AutoSizedButton" skin="MW_Button">
-                            <UserString key="SettingCategory" value="Game"/>
-                            <UserString key="SettingName" value="jiggle auto rig"/>
-                            <UserString key="SettingType" value="CheckButton"/>
-                        </Widget>
-                        <Widget type="AutoSizedTextBox" skin="SandText">
-                            <Property key="Caption" value="#{OMWEngine:JiggleAutoRig}"/>
-                            <UserString key="ToolTipType" value="Layout"/>
-                            <UserString key="ToolTipLayout" value="TextToolTip"/>
-                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleAutoRigTooltip}"/>
-                        </Widget>
-                    </Widget>
-                    <Widget type="HBox" position="6 840 336 28">
-                        <Widget type="AutoSizedButton" skin="MW_Button">
-                            <UserString key="SettingCategory" value="Game"/>
-                            <UserString key="SettingName" value="jiggle natupy"/>
-                            <UserString key="SettingType" value="CheckButton"/>
-                        </Widget>
-                        <Widget type="AutoSizedTextBox" skin="SandText">
-                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPy}"/>
-                            <UserString key="ToolTipType" value="Layout"/>
-                            <UserString key="ToolTipLayout" value="TextToolTip"/>
-                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyTooltip}"/>
-                        </Widget>
-                    </Widget>
-                    <Widget type="TextBox" skin="NormalText" position="6 870 330 18" align="Left Top" name="JiggleNatuPyTempoText"/>
-                    <Widget type="ScrollBar" skin="MW_HScroll" position="6 890 330 18" align="Left Top" name="JiggleNatuPyTempoSlider">
-                        <Property key="Range" value="1000"/>
-                        <Property key="Page" value="50"/>
-                        <UserString key="SettingType" value="Slider"/>
-                        <UserString key="SettingCategory" value="Game"/>
-                        <UserString key="SettingName" value="jiggle natupy tempo"/>
-                        <UserString key="SettingValueType" value="Float"/>
-                        <UserString key="SettingMin" value="0.1"/>
-                        <UserString key="SettingMax" value="1"/>
-                        <UserString key="SettingLabelWidget" value="JiggleNatuPyTempoText"/>
-                        <UserString key="SettingLabelCaption" value="JiggleNatuPyTempoValue"/>
+                    <Widget type="AutoSizedTextBox" skin="SandText" position="6 66 120 20" align="Left Top">
+                        <Property key="Caption" value="#{OMWEngine:JiggleMode}"/>
                         <UserString key="ToolTipType" value="Layout"/>
                         <UserString key="ToolTipLayout" value="TextToolTip"/>
-                        <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyTempoTooltip}"/>
+                        <UserString key="Caption_Text" value="#{OMWEngine:JiggleModeTooltip}"/>
                     </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 910 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleNatuPyTempoLow}"/>
-                        <Property key="TextAlign" value="Left"/>
+                    <Widget type="ComboBox" skin="MW_ComboBox" position="136 62 200 24" align="Left Top" name="JiggleModeCombo">
+                        <Property key="ReadOnly" value="true"/>
+                        <Property key="AddItem" value="#{OMWEngine:JiggleModeClassic}"/>
+                        <Property key="AddItem" value="#{OMWEngine:JiggleModeNatuPy}"/>
                     </Widget>
-                    <Widget type="TextBox" skin="SandText" position="6 910 330 18" align="Left Top">
-                        <Property key="Caption" value="#{OMWEngine:JiggleNatuPyTempoHigh}"/>
-                        <Property key="TextAlign" value="Right"/>
+                    <Widget type="EditBox" skin="SandText" position="6 92 330 64" align="Left Top" name="JiggleModeDescription">
+                        <Property key="MultiLine" value="true"/>
+                        <Property key="WordWrap" value="true"/>
+                        <Property key="Static" value="true"/>
                     </Widget>
-                    <Widget type="HBox" position="6 936 336 28">
-                        <Widget type="AutoSizedButton" skin="MW_Button">
-                            <UserString key="SettingCategory" value="Game"/>
-                            <UserString key="SettingName" value="jiggle thigh"/>
-                            <UserString key="SettingType" value="CheckButton"/>
+                    <Widget type="Widget" skin="" position="0 160 344 708" align="Left Top" name="JiggleNatuPyPanel">
+                        <Widget type="TextBox" skin="NormalText" position="6 0 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyHeading}"/>
                         </Widget>
-                        <Widget type="AutoSizedTextBox" skin="SandText">
-                            <Property key="Caption" value="#{OMWEngine:JiggleThigh}"/>
+                        <Widget type="TextBox" skin="NormalText" position="6 22 330 18" align="Left Top" name="JiggleNatuPyVolumeText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 42 330 18" align="Left Top" name="JiggleNatuPyVolumeSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy volume"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="984.55"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyVolumeText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyVolumeValue"/>
                             <UserString key="ToolTipType" value="Layout"/>
                             <UserString key="ToolTipLayout" value="TextToolTip"/>
-                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleThighTooltip}"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyVolumeTooltip}"/>
                         </Widget>
-                    </Widget>
-                    <Widget type="HBox" position="6 966 336 28">
-                        <Widget type="AutoSizedButton" skin="MW_Button">
-                            <UserString key="SettingCategory" value="Game"/>
-                            <UserString key="SettingName" value="jiggle bone self collision"/>
-                            <UserString key="SettingType" value="CheckButton"/>
+                        <Widget type="TextBox" skin="SandText" position="6 62 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyVolumeLow}"/>
+                            <Property key="TextAlign" value="Left"/>
                         </Widget>
-                        <Widget type="AutoSizedTextBox" skin="SandText">
-                            <Property key="Caption" value="#{OMWEngine:JiggleSelfCollision}"/>
+                        <Widget type="TextBox" skin="SandText" position="6 62 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyVolumeHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="AutoSizedTextBox" skin="SandText" position="6 92 120 20" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyCondition}"/>
                             <UserString key="ToolTipType" value="Layout"/>
                             <UserString key="ToolTipLayout" value="TextToolTip"/>
-                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleSelfCollisionTooltip}"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyConditionTooltip}"/>
                         </Widget>
-                    </Widget>
-                    <Widget type="HBox" position="6 996 336 28">
-                        <Widget type="AutoSizedButton" skin="MW_Button">
+                        <Widget type="ComboBox" skin="MW_ComboBox" position="136 88 200 24" align="Left Top" name="JiggleNatuPyConditionCombo">
+                            <Property key="ReadOnly" value="true"/>
+                            <Property key="AddItem" value="#{OMWEngine:JiggleNatuPyConditionNone}"/>
+                            <Property key="AddItem" value="#{OMWEngine:JiggleNatuPyConditionBra}"/>
+                            <Property key="AddItem" value="#{OMWEngine:JiggleNatuPyConditionSports}"/>
+                            <Property key="AddItem" value="#{OMWEngine:JiggleNatuPyConditionBikini}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 118 330 18" align="Left Top" name="JiggleNatuPyTempoText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 138 330 18" align="Left Top" name="JiggleNatuPyTempoSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
                             <UserString key="SettingCategory" value="Game"/>
-                            <UserString key="SettingName" value="jiggle seam welding"/>
-                            <UserString key="SettingType" value="CheckButton"/>
-                        </Widget>
-                        <Widget type="AutoSizedTextBox" skin="SandText">
-                            <Property key="Caption" value="#{OMWEngine:JiggleSeamWelding}"/>
+                            <UserString key="SettingName" value="jiggle natupy tempo"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0.1"/>
+                            <UserString key="SettingMax" value="1"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyTempoText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyTempoValue"/>
                             <UserString key="ToolTipType" value="Layout"/>
                             <UserString key="ToolTipLayout" value="TextToolTip"/>
-                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleSeamWeldingTooltip}"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyTempoTooltip}"/>
                         </Widget>
-                    </Widget>
-                    <Widget type="HBox" position="6 1026 336 28">
-                        <Widget type="AutoSizedButton" skin="MW_Button">
+                        <Widget type="TextBox" skin="SandText" position="6 158 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyTempoLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 158 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyTempoHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 184 330 18" align="Left Top" name="JiggleNatuPyMotionText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 204 330 18" align="Left Top" name="JiggleNatuPyMotionSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
                             <UserString key="SettingCategory" value="Game"/>
-                            <UserString key="SettingName" value="jiggle player enabled"/>
-                            <UserString key="SettingType" value="CheckButton"/>
-                        </Widget>
-                        <Widget type="AutoSizedTextBox" skin="SandText">
-                            <Property key="Caption" value="#{OMWEngine:JigglePlayerEnabled}"/>
+                            <UserString key="SettingName" value="jiggle natupy motion"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="2"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyMotionText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyMotionValue"/>
                             <UserString key="ToolTipType" value="Layout"/>
                             <UserString key="ToolTipLayout" value="TextToolTip"/>
-                            <UserString key="Caption_Text" value="#{OMWEngine:JigglePlayerEnabledTooltip}"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyMotionTooltip}"/>
                         </Widget>
-                    </Widget>
-                    <Widget type="HBox" position="6 1056 336 28">
-                        <Widget type="AutoSizedButton" skin="MW_Button">
+                        <Widget type="TextBox" skin="SandText" position="6 224 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyMotionLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 224 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyMotionHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 250 330 18" align="Left Top" name="JiggleNatuPyGravityText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 270 330 18" align="Left Top" name="JiggleNatuPyGravitySlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
                             <UserString key="SettingCategory" value="Game"/>
-                            <UserString key="SettingName" value="options menu real time"/>
-                            <UserString key="SettingType" value="CheckButton"/>
-                        </Widget>
-                        <Widget type="AutoSizedTextBox" skin="SandText">
-                            <Property key="Caption" value="#{OMWEngine:OptionsMenuRealTime}"/>
+                            <UserString key="SettingName" value="jiggle natupy gravity"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="2"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyGravityText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyGravityValue"/>
                             <UserString key="ToolTipType" value="Layout"/>
                             <UserString key="ToolTipLayout" value="TextToolTip"/>
-                            <UserString key="Caption_Text" value="#{OMWEngine:OptionsMenuRealTimeTooltip}"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyGravityTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 290 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyGravityLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 290 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyGravityHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 316 330 18" align="Left Top" name="JiggleNatuPySagText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 336 330 18" align="Left Top" name="JiggleNatuPySagSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy sag"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="1"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPySagText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPySagValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPySagTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 356 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPySagLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 356 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPySagHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 382 330 18" align="Left Top" name="JiggleNatuPyRangeText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 402 330 18" align="Left Top" name="JiggleNatuPyRangeSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy range"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0.5"/>
+                            <UserString key="SettingMax" value="10"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyRangeText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyRangeValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyRangeTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 422 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyRangeLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 422 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyRangeHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 448 330 18" align="Left Top" name="JiggleNatuPySoftnessText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 468 330 18" align="Left Top" name="JiggleNatuPySoftnessSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy softness"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="1"/>
+                            <UserString key="SettingMax" value="2"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPySoftnessText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPySoftnessValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPySoftnessTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 488 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPySoftnessLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 488 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPySoftnessHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 514 330 18" align="Left Top" name="JiggleNatuPyDampingText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 534 330 18" align="Left Top" name="JiggleNatuPyDampingSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy damping"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0.25"/>
+                            <UserString key="SettingMax" value="1"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyDampingText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyDampingValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyDampingTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 554 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyDampingLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 554 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyDampingHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 580 330 18" align="Left Top" name="JiggleNatuPyArmSwingText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 600 330 18" align="Left Top" name="JiggleNatuPyArmSwingSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy arm swing"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="2"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyArmSwingText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyArmSwingValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyArmSwingTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 620 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyArmSwingLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 620 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyArmSwingHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 646 330 18" align="Left Top" name="JiggleNatuPyStepSofteningText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 666 330 18" align="Left Top" name="JiggleNatuPyStepSofteningSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle natupy step softening"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="200"/>
+                            <UserString key="SettingLabelWidget" value="JiggleNatuPyStepSofteningText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleNatuPyStepSofteningValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleNatuPyStepSofteningTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 686 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyStepSofteningLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 686 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleNatuPyStepSofteningHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
                         </Widget>
                     </Widget>
-                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1092 336 24" align="Left Top" name="JiggleOffsetResetButton">
-                        <Property key="Caption" value="#{OMWEngine:JiggleResetCurrentWornOffset}"/>
-                        <UserString key="ToolTipType" value="Layout"/>
-                        <UserString key="ToolTipLayout" value="TextToolTip"/>
-                        <UserString key="Caption_Text" value="#{OMWEngine:JiggleResetCurrentWornOffsetTooltip}"/>
+                    <Widget type="Widget" skin="" position="0 878 344 612" align="Left Top" name="JiggleSpringPanel">
+                        <Widget type="TextBox" skin="NormalText" position="6 0 330 18" align="Left Top" name="JiggleSpringHeading"/>
+                        <Widget type="TextBox" skin="NormalText" position="6 22 330 18" align="Left Top" name="JiggleStiffnessText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 42 330 18" align="Left Top" name="JiggleStiffnessSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone stiffness"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="10"/>
+                            <UserString key="SettingMax" value="500"/>
+                            <UserString key="SettingLabelWidget" value="JiggleStiffnessText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleStiffnessValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleStiffnessTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 62 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleStiffnessLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 62 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleStiffnessHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 88 330 18" align="Left Top" name="JiggleDampingText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 108 330 18" align="Left Top" name="JiggleDampingSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone damping"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="50"/>
+                            <UserString key="SettingLabelWidget" value="JiggleDampingText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleDampingValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleDampingTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 128 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleDampingLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 128 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleDampingHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 154 330 18" align="Left Top" name="JiggleMaxDisplacementText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 174 330 18" align="Left Top" name="JiggleMaxDisplacementSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone max displacement"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="10"/>
+                            <UserString key="SettingLabelWidget" value="JiggleMaxDisplacementText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleMaxDisplacementValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleMaxDisplacementTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 194 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleMaxDisplacementLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 194 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleMaxDisplacementHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 220 330 18" align="Left Top" name="JiggleGravityText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 240 330 18" align="Left Top" name="JiggleGravitySlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone gravity"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="600"/>
+                            <UserString key="SettingLabelWidget" value="JiggleGravityText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleGravityValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleGravityTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 260 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleGravityLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 260 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleGravityHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 286 330 18" align="Left Top" name="JiggleSoftnessText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 306 330 18" align="Left Top" name="JiggleSoftnessSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone softness"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="100"/>
+                            <UserString key="SettingLabelWidget" value="JiggleSoftnessText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleSoftnessValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleSoftnessTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 326 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleSoftnessLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 326 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleSoftnessHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 352 330 18" align="Left Top" name="JiggleQuicknessText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 372 330 18" align="Left Top" name="JiggleQuicknessSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone quickness"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="100"/>
+                            <UserString key="SettingLabelWidget" value="JiggleQuicknessText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleQuicknessValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleQuicknessTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 392 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleQuicknessLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 392 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleQuicknessHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 418 330 18" align="Left Top" name="JiggleMassResponseText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 438 330 18" align="Left Top" name="JiggleMassResponseSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone mass response"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="2"/>
+                            <UserString key="SettingLabelWidget" value="JiggleMassResponseText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleMassResponseValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleMassResponseTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 458 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleMassResponseLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 458 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleMassResponseHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 484 330 18" align="Left Top" name="JiggleSideText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 504 330 18" align="Left Top" name="JiggleSideSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone side"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="3"/>
+                            <UserString key="SettingLabelWidget" value="JiggleSideText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleSideValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleSideTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 524 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleSideLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 524 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleSideHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 550 330 18" align="Left Top" name="JiggleSelfCollisionLimitText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 570 330 18" align="Left Top" name="JiggleSelfCollisionLimitSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone self collision limit"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="0"/>
+                            <UserString key="SettingMax" value="20"/>
+                            <UserString key="SettingLabelWidget" value="JiggleSelfCollisionLimitText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleSelfCollisionLimitValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleSelfCollisionLimitTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 590 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleSelfCollisionLimitLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 590 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleSelfCollisionLimitHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
                     </Widget>
-                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1122 336 24" align="Left Top" name="BakeBreastToNifButton">
-                        <Property key="Caption" value="#{OMWEngine:JiggleBakeBreastToNif}"/>
-                        <UserString key="ToolTipType" value="Layout"/>
-                        <UserString key="ToolTipLayout" value="TextToolTip"/>
-                        <UserString key="Caption_Text" value="#{OMWEngine:JiggleBakeBreastToNifTooltip}"/>
+                    <Widget type="Widget" skin="" position="0 1500 344 456" align="Left Top" name="JiggleCommonPanel">
+                        <Widget type="TextBox" skin="NormalText" position="6 0 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JigglePlacementHeading}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 22 330 18" align="Left Top" name="JiggleBreastZOffsetText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 42 330 18" align="Left Top" name="JiggleBreastZOffsetSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone breast z offset"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="-50"/>
+                            <UserString key="SettingMax" value="50"/>
+                            <UserString key="SettingLabelWidget" value="JiggleBreastZOffsetText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleBreastZOffsetValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleBreastZOffsetTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 62 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleBreastZOffsetLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 62 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleBreastZOffsetHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="NormalText" position="6 88 330 18" align="Left Top" name="JiggleButtZOffsetText"/>
+                        <Widget type="ScrollBar" skin="MW_HScroll" position="6 108 330 18" align="Left Top" name="JiggleButtZOffsetSlider">
+                            <Property key="Range" value="1000"/>
+                            <Property key="Page" value="50"/>
+                            <UserString key="SettingType" value="Slider"/>
+                            <UserString key="SettingCategory" value="Game"/>
+                            <UserString key="SettingName" value="jiggle bone butt z offset"/>
+                            <UserString key="SettingValueType" value="Float"/>
+                            <UserString key="SettingMin" value="-50"/>
+                            <UserString key="SettingMax" value="50"/>
+                            <UserString key="SettingLabelWidget" value="JiggleButtZOffsetText"/>
+                            <UserString key="SettingLabelCaption" value="JiggleButtZOffsetValue"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleButtZOffsetTooltip}"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 128 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleButtZOffsetLow}"/>
+                            <Property key="TextAlign" value="Left"/>
+                        </Widget>
+                        <Widget type="TextBox" skin="SandText" position="6 128 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleButtZOffsetHigh}"/>
+                            <Property key="TextAlign" value="Right"/>
+                        </Widget>
+                        <Widget type="AutoSizedTextBox" skin="NormalText" position="6 154 330 18" align="Left Top">
+                            <Property key="Caption" value="#{OMWEngine:JiggleTogglesNote}"/>
+                        </Widget>
+                        <Widget type="HBox" position="6 176 336 28">
+                            <Widget type="AutoSizedButton" skin="MW_Button">
+                                <UserString key="SettingCategory" value="Game"/>
+                                <UserString key="SettingName" value="jiggle auto rig"/>
+                                <UserString key="SettingType" value="CheckButton"/>
+                            </Widget>
+                            <Widget type="AutoSizedTextBox" skin="SandText">
+                                <Property key="Caption" value="#{OMWEngine:JiggleAutoRig}"/>
+                                <UserString key="ToolTipType" value="Layout"/>
+                                <UserString key="ToolTipLayout" value="TextToolTip"/>
+                                <UserString key="Caption_Text" value="#{OMWEngine:JiggleAutoRigTooltip}"/>
+                            </Widget>
+                        </Widget>
+                        <Widget type="HBox" position="6 206 336 28">
+                            <Widget type="AutoSizedButton" skin="MW_Button">
+                                <UserString key="SettingCategory" value="Game"/>
+                                <UserString key="SettingName" value="jiggle thigh"/>
+                                <UserString key="SettingType" value="CheckButton"/>
+                            </Widget>
+                            <Widget type="AutoSizedTextBox" skin="SandText">
+                                <Property key="Caption" value="#{OMWEngine:JiggleThigh}"/>
+                                <UserString key="ToolTipType" value="Layout"/>
+                                <UserString key="ToolTipLayout" value="TextToolTip"/>
+                                <UserString key="Caption_Text" value="#{OMWEngine:JiggleThighTooltip}"/>
+                            </Widget>
+                        </Widget>
+                        <Widget type="HBox" position="6 236 336 28">
+                            <Widget type="AutoSizedButton" skin="MW_Button">
+                                <UserString key="SettingCategory" value="Game"/>
+                                <UserString key="SettingName" value="jiggle bone self collision"/>
+                                <UserString key="SettingType" value="CheckButton"/>
+                            </Widget>
+                            <Widget type="AutoSizedTextBox" skin="SandText">
+                                <Property key="Caption" value="#{OMWEngine:JiggleSelfCollision}"/>
+                                <UserString key="ToolTipType" value="Layout"/>
+                                <UserString key="ToolTipLayout" value="TextToolTip"/>
+                                <UserString key="Caption_Text" value="#{OMWEngine:JiggleSelfCollisionTooltip}"/>
+                            </Widget>
+                        </Widget>
+                        <Widget type="HBox" position="6 266 336 28">
+                            <Widget type="AutoSizedButton" skin="MW_Button">
+                                <UserString key="SettingCategory" value="Game"/>
+                                <UserString key="SettingName" value="jiggle seam welding"/>
+                                <UserString key="SettingType" value="CheckButton"/>
+                            </Widget>
+                            <Widget type="AutoSizedTextBox" skin="SandText">
+                                <Property key="Caption" value="#{OMWEngine:JiggleSeamWelding}"/>
+                                <UserString key="ToolTipType" value="Layout"/>
+                                <UserString key="ToolTipLayout" value="TextToolTip"/>
+                                <UserString key="Caption_Text" value="#{OMWEngine:JiggleSeamWeldingTooltip}"/>
+                            </Widget>
+                        </Widget>
+                        <Widget type="HBox" position="6 296 336 28">
+                            <Widget type="AutoSizedButton" skin="MW_Button">
+                                <UserString key="SettingCategory" value="Game"/>
+                                <UserString key="SettingName" value="jiggle player enabled"/>
+                                <UserString key="SettingType" value="CheckButton"/>
+                            </Widget>
+                            <Widget type="AutoSizedTextBox" skin="SandText">
+                                <Property key="Caption" value="#{OMWEngine:JigglePlayerEnabled}"/>
+                                <UserString key="ToolTipType" value="Layout"/>
+                                <UserString key="ToolTipLayout" value="TextToolTip"/>
+                                <UserString key="Caption_Text" value="#{OMWEngine:JigglePlayerEnabledTooltip}"/>
+                            </Widget>
+                        </Widget>
+                        <Widget type="HBox" position="6 326 336 28">
+                            <Widget type="AutoSizedButton" skin="MW_Button">
+                                <UserString key="SettingCategory" value="Game"/>
+                                <UserString key="SettingName" value="options menu real time"/>
+                                <UserString key="SettingType" value="CheckButton"/>
+                            </Widget>
+                            <Widget type="AutoSizedTextBox" skin="SandText">
+                                <Property key="Caption" value="#{OMWEngine:OptionsMenuRealTime}"/>
+                                <UserString key="ToolTipType" value="Layout"/>
+                                <UserString key="ToolTipLayout" value="TextToolTip"/>
+                                <UserString key="Caption_Text" value="#{OMWEngine:OptionsMenuRealTimeTooltip}"/>
+                            </Widget>
+                        </Widget>
+                        <Widget type="AutoSizedButton" skin="MW_Button" position="6 362 336 24" align="Left Top" name="JiggleOffsetResetButton">
+                            <Property key="Caption" value="#{OMWEngine:JiggleResetCurrentWornOffset}"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleResetCurrentWornOffsetTooltip}"/>
+                        </Widget>
+                        <Widget type="AutoSizedButton" skin="MW_Button" position="6 392 336 24" align="Left Top" name="BakeBreastToNifButton">
+                            <Property key="Caption" value="#{OMWEngine:JiggleBakeBreastToNif}"/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="#{OMWEngine:JiggleBakeBreastToNifTooltip}"/>
+                        </Widget>
+                        <Widget type="AutoSizedButton" skin="MW_Button" position="6 422 336 28" align="Left Top" name="JiggleAdvancedPanelToggle">
+                            <Property key="Caption" value="Advanced Jiggle Setup / NPC List..."/>
+                            <UserString key="ToolTipType" value="Layout"/>
+                            <UserString key="ToolTipLayout" value="TextToolTip"/>
+                            <UserString key="Caption_Text" value="Per-mesh Z offsets, the auto-rig blacklist, glute physics and the list of NPCs that jiggle."/>
+                        </Widget>
                     </Widget>
-                    <Widget type="AutoSizedButton" skin="MW_Button" position="6 1154 336 28" align="Left Top" name="JiggleAdvancedPanelToggle">
-                        <Property key="Caption" value="Advanced Jiggle Setup / NPC List..."/>
-                        <UserString key="ToolTipType" value="Layout"/>
-                        <UserString key="ToolTipLayout" value="TextToolTip"/>
-                        <UserString key="Caption_Text" value="Per-mesh Z offsets, the auto-rig blacklist, glute physics and the list of NPCs that jiggle."/>
-                    </Widget>
-                    </Widget>
+                </Widget>
                 </Widget>
             <Widget type="TabItem">
                 <Property key="Caption" value=" Verlet "/>

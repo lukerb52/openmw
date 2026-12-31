@@ -52,7 +52,7 @@ set(BUILTIN_DATA_FILES
     fonts/MysticCardsFontLicense.txt
 
     # NatuPy breast-motion coefficients and licence (MIT, https://github.com/mino-minomushi/NatuPy), unmodified from
-    # NatuPy commit dfc65a6 (src/natupy/data); read by components/natupy for the "jiggle natupy" option
+    # NatuPy commit dfc65a6 (src/natupy/data); read by components/natupy in the "natupy" jiggle mode
     natupy/100_bikini.json
     natupy/100_bra.json
     natupy/100_none.json

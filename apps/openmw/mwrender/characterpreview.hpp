@@ -112,6 +112,7 @@ namespace MWRender
             Walk,
             Run,
             Bounce, // stands idle and hops in place, so the spring's overshoot and settling show clearly
+            Tilt, // bends forward and back, then to each side, about the hips, so gravity's effect shows
         };
         enum class View
         {

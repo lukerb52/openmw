@@ -225,6 +225,19 @@ namespace MWGui
         void updateJigglePreviewCaptions();
         void onJigglePreviewMotionClicked(MyGUI::Widget* sender);
         void onJigglePreviewViewClicked(MyGUI::Widget* sender);
+
+        // The Jiggle tab's breast-physics mode: the NatuPy panel shows only in NatuPy mode, and the spring and shared
+        // panels follow it.
+        MyGUI::ComboBox* mJiggleModeCombo = nullptr;
+        MyGUI::ComboBox* mJiggleNatuPyConditionCombo = nullptr;
+        MyGUI::EditBox* mJiggleModeDescription = nullptr;
+        MyGUI::TextBox* mJiggleSpringHeading = nullptr;
+        MyGUI::Widget* mJiggleNatuPyPanel = nullptr;
+        MyGUI::Widget* mJiggleSpringPanel = nullptr;
+        MyGUI::Widget* mJiggleCommonPanel = nullptr;
+        void layoutJiggleTab();
+        void onJiggleModeChanged(MyGUI::ComboBox* sender, size_t pos);
+        void onJiggleNatuPyConditionChanged(MyGUI::ComboBox* sender, size_t pos);
     };
 }
 

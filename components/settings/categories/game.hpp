@@ -215,25 +215,43 @@ namespace Settings
         // rest-pose (bind) positions are within this distance, in world units.
         SettingValue<float> mJiggleSeamWeldThreshold{ mIndex, "Game", "jiggle seam weld threshold",
             makeClampSanitizerFloat(0.01f, 10.f) };
-        // NatuPy (components/natupy): auto-rigged breast bones follow a model fitted to finite element analysis,
-        // driven by the chest's motion, instead of the spring. Its data is in files/data/natupy.
-        SettingValue<bool> mJiggleNatuPy{ mIndex, "Game", "jiggle natupy" };
-        // Volume of one breast in mL, snapped to the nearest NatuPy size; 0 = picked from the mesh.
+        // Breast physics: "classic" = the spring above; "natupy" = NatuPy (components/natupy), a model fitted to
+        // finite element analysis, driven by the chest's motion and gravity. Its data is in files/data/natupy. Buttocks
+        // and thighs always use the spring.
+        SettingValue<std::string> mJiggleMode{ mIndex, "Game", "jiggle mode",
+            makeEnumSanitizerString({ "classic", "natupy" }) };
+        // NatuPy mode. Volume of one breast in mL, snapped to the nearest NatuPy size; 0 = picked from the mesh.
         SettingValue<float> mJiggleNatuPyVolume{ mIndex, "Game", "jiggle natupy volume",
             makeClampSanitizerFloat(0.f, 984.55f) };
         SettingValue<std::string> mJiggleNatuPyCondition{ mIndex, "Game", "jiggle natupy condition",
             makeEnumSanitizerString({ "none", "bra", "sports", "bikini" }) };
+        // How fast NatuPy's time runs against the game's: 1 = as fitted (a 3-11 Hz quiver), lower = a slower swing.
+        SettingValue<float> mJiggleNatuPyTempo{ mIndex, "Game", "jiggle natupy tempo",
+            makeClampSanitizerFloat(0.1f, 1.f) };
+        // Scales on NatuPy's input (NatuPy::makeDrive): the body's motion (acceleration and turning), the change in
+        // gravity's direction as the body leaves upright (leaning, lying down, upside down), and extra gravity as a
+        // steady droop, a fraction of g. 1, 1, 0 = the true input.
+        SettingValue<float> mJiggleNatuPyMotion{ mIndex, "Game", "jiggle natupy motion",
+            makeClampSanitizerFloat(0.f, 2.f) };
+        SettingValue<float> mJiggleNatuPyGravity{ mIndex, "Game", "jiggle natupy gravity",
+            makeClampSanitizerFloat(0.f, 2.f) };
+        SettingValue<float> mJiggleNatuPySag{ mIndex, "Game", "jiggle natupy sag", makeClampSanitizerFloat(0.f, 1.f) };
+        // How far the flesh at the anchor may move for a 400 mL size (game units), soft-limited; scaled by
+        // sqrt(volume / 400).
+        SettingValue<float> mJiggleNatuPyRange{ mIndex, "Game", "jiggle natupy range",
+            makeClampSanitizerFloat(0.5f, 10.f) };
         // NatuPy's own knobs: softness 1-2 widens the sway, damping 1-0.25 makes it last longer (1, 1 = as fitted).
         SettingValue<float> mJiggleNatuPySoftness{ mIndex, "Game", "jiggle natupy softness",
             makeClampSanitizerFloat(1.f, 2.f) };
         SettingValue<float> mJiggleNatuPyDamping{ mIndex, "Game", "jiggle natupy damping",
             makeClampSanitizerFloat(0.25f, 1.f) };
-        // Scale on the displacement; 1 = the tip moves as far as NatuPy computes.
-        SettingValue<float> mJiggleNatuPyIntensity{ mIndex, "Game", "jiggle natupy intensity",
-            makeClampSanitizerFloat(0.f, 4.f) };
-        // How fast NatuPy's time runs against the game's: 1 = as fitted (a 3-7 Hz quiver), lower = a slower swing.
-        SettingValue<float> mJiggleNatuPyTempo{ mIndex, "Game", "jiggle natupy tempo",
-            makeClampSanitizerFloat(0.1f, 1.f) };
+        // Scale on the arm-swing input (the difference between the two upper arms' forward swing).
+        SettingValue<float> mJiggleNatuPyArmSwing{ mIndex, "Game", "jiggle natupy arm swing",
+            makeClampSanitizerFloat(0.f, 2.f) };
+        // Time (ms) over which the game's one-frame physics moves of the body (stair steps, take-offs, landings) are
+        // spread before they reach NatuPy; animation is not affected.
+        SettingValue<float> mJiggleNatuPyStepSoftening{ mIndex, "Game", "jiggle natupy step softening",
+            makeClampSanitizerFloat(0.f, 200.f) };
     };
 }
 

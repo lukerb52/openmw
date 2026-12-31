@@ -590,9 +590,9 @@ namespace MWRender
         }
         setLightSide(mView == View::Back ? -1.f : 1.f);
         // The camera rides along with the Bounce hop, so the body holds still in the frame and only the jiggle
-        // moves on screen.
+        // moves on screen. (Tilt moves the body's position only to turn it about the hips; the camera stays.)
         const float s = mNode->getScale().z();
-        const osg::Vec3f hop = mNode->getPosition();
+        const osg::Vec3f hop = mMotion == Motion::Bounce ? osg::Vec3f(mNode->getPosition()) : osg::Vec3f();
         mRTTNode->setViewMatrix(osg::Matrixf::lookAt(mPosition * s + hop, mLookAt * s + hop, osg::Vec3f(0, 0, 1)));
     }
 
@@ -633,6 +633,8 @@ namespace MWRender
         if (!mCurrentAnimGroup.empty())
             mAnimation->disable(mCurrentAnimGroup);
         mNode->setPosition(osg::Vec3f());
+        mNode->setAttitude(osg::Quat());
+        applyView();
 
         const char* group = nullptr;
         if (mMotion == Motion::Walk && mAnimation->hasAnimation("walkforward"))
@@ -677,6 +679,21 @@ namespace MWRender
             const float z = t < air ? 4.f * height * t * (air - t) / (air * air) : 0.f;
             mNode->setPosition(osg::Vec3f(0, 0, z));
             applyView();
+        }
+        else if (mMotion == Motion::Tilt)
+        {
+            // 8 s bending forward to 90 degrees and back, then back to lying flat and up again; then 8 s to the left
+            // side and the right. The body turns about its hips, which the camera looks at.
+            constexpr float phase = 8.f;
+            const float t = std::fmod(mTime, 2.f * phase);
+            const float angle
+                = static_cast<float>(osg::PI_2 * std::sin(2.0 * osg::PI * std::fmod(t, phase) / phase));
+            // The character faces +y, with +x on its right: a forward bend turns it about +x, a sideways lean about +y.
+            const osg::Quat turn
+                = osg::Quat(-angle, t < phase ? osg::Vec3f(1, 0, 0) : osg::Vec3f(0, 1, 0));
+            const osg::Vec3f pivot = osg::Vec3f(0, 0, 71) * mNode->getScale().z();
+            mNode->setAttitude(turn);
+            mNode->setPosition(pivot - turn * pivot);
         }
         setBlendMode();
         redraw();

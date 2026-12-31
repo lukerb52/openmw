@@ -274,7 +274,28 @@ EnableRagdollTooltip: |-
     Enable ragdoll physics for dead actors.
     When enabled, dead actors will ragdoll instead of playing a static death animation.
     Note: This feature is experimental and may cause instability.
-JiggleBoneNote: "Start with Softness, Quickness, Gravity."
+JiggleBoneNote: "Choose the breast physics, then tune its sliders."
+JiggleMode: "Breast Physics:"
+JiggleModeTooltip: |-
+    Classic is a spring you tune by hand. NatuPy is a model fitted to a simulation of real breast tissue. Switch between them to compare: the preview shows the change at once, and each mode keeps its own settings.
+JiggleModeClassic: "Classic Spring"
+JiggleModeNatuPy: "NatuPy"
+JiggleModeClassicDescription: "Breasts, buttocks and thighs follow a spring tuned by hand. Its gravity is a steady pull straight down: the breasts hang lower than the mesh and swing like pendulums."
+JiggleModeNatuPyDescription: "Breasts follow NatuPy, a model fitted to a simulation of real tissue. The body's motion moves them, and so does gravity as the body leans, lies down or turns over. Buttocks and thighs keep the spring. Adult bodies only."
+JiggleSpringHeadingClassic: "Spring: Breasts, Buttocks and Thighs"
+JiggleSpringHeadingNatuPy: "Spring: Buttocks and Thighs"
+JigglePlacementHeading: "Placement (Both Modes)"
+JiggleStiffnessTooltip: "How hard the spring pulls back to rest. Stiffer swings faster and less far."
+JiggleDampingTooltip: "How quickly a swing dies out. Low values bounce for longer."
+JiggleMaxDisplacementTooltip: "How far the spring may swing around where gravity hangs it. Bigger swings are eased to a stop, not cut off."
+JiggleGravityTooltip: "A steady pull straight down, in game units per second squared. The breasts hang lower than the mesh by gravity divided by stiffness, and swing like pendulums."
+JiggleSoftnessTooltip: "Softer flesh: a looser, less damped spring that swings further and settles slower."
+JiggleQuicknessTooltip: "Quicker flesh: a stiffer spring that reacts and returns faster."
+JiggleMassResponseTooltip: "How much the measured size of the body changes the spring. Larger breasts swing slower and settle sooner. 0 treats every size alike."
+JiggleSideTooltip: "Sideways and front-to-back motion against up-and-down. 1 = the same; 0 = up and down only."
+JiggleSelfCollisionLimitTooltip: "How far a jiggle bone may sink into the body before it stops. Needs Jiggle Self-Collision."
+JiggleBreastZOffsetTooltip: "Moves where the breasts rest, up or down, in both modes. Saved for each body mesh."
+JiggleButtZOffsetTooltip: "Moves where the buttocks rest, up or down. Saved for each body mesh."
 JiggleStiffnessValue: "Jiggle Stiffness ({value, number, ::.0})"
 JiggleStiffnessLow: "Loose"
 JiggleStiffnessHigh: "Stiff"
@@ -347,14 +368,61 @@ OptionsMenuRealTimeTooltip: |-
 JigglePlayerEnabled: "Jiggle for the Player"
 JigglePlayerEnabledTooltip: |-
     Body jiggle for your own character. NPCs never jiggle unless they are on the NPC list: add them in Advanced Jiggle Setup / NPC List, or click one with the console open and press Add to Jiggle.
-JiggleNatuPy: "NatuPy Breast Motion"
-JiggleNatuPyTooltip: |-
-    Auto-rigged breasts follow NatuPy, a model fitted to simulations of a real body, instead of the spring. The breast sliders of the spring then do nothing, except Max Displacement, which still limits how far the breasts move. Needs Auto Rig. Size, support and strength are set in settings.cfg (jiggle natupy volume, condition, softness, damping, intensity).
+JiggleNatuPyHeading: "NatuPy: Breasts"
+JiggleNatuPyVolumeValue: "Size ({value, plural, =0 {from the body} other {# mL}})"
+JiggleNatuPyVolumeLow: "From the Body"
+JiggleNatuPyVolumeHigh: "984 mL"
+JiggleNatuPyVolumeTooltip: |-
+    Volume of one breast. NatuPy has nine sizes, 100 to 984.55 mL, and the slider snaps to them; 400 mL is about a C cup. At the far left the size is guessed from how far the breasts stand out of the chest on whatever is worn, so clothing and armour change it. It is a rough guess: if it looks wrong, set the size by hand.
+JiggleNatuPyCondition: "Support:"
+JiggleNatuPyConditionTooltip: |-
+    What holds the breasts: nothing, a bra, a sports bra or a bikini top. Each has its own fitted coefficients; support makes the motion smaller and quicker. NatuPy's own checks call the sports bra results unreliable.
+JiggleNatuPyConditionNone: "None"
+JiggleNatuPyConditionBra: "Bra"
+JiggleNatuPyConditionSports: "Sports Bra"
+JiggleNatuPyConditionBikini: "Bikini Top"
+JiggleNatuPyMotionValue: "Motion ({value, number, ::.00})"
+JiggleNatuPyMotionLow: "Calm"
+JiggleNatuPyMotionHigh: "Wild"
+JiggleNatuPyMotionTooltip: |-
+    How strongly the body's movement moves the breasts: walking, running, turning, jumps and landings. 1 = the real motion. A jump is weightless at 1.
+JiggleNatuPyGravityValue: "Gravity ({value, number, ::.00})"
+JiggleNatuPyGravityLow: "Keep Shape"
+JiggleNatuPyGravityHigh: "Strong"
+JiggleNatuPyGravityTooltip: |-
+    How far the breasts shift when the body leaves upright: bending over, leaning back, lying down, turning upside down. 1 = as NatuPy computes; 0 keeps their standing shape in every pose. Standing still is not affected. Set the preview's Motion to Tilt to watch it.
+JiggleNatuPySagValue: "Sag ({value, number, ::.00} g)"
+JiggleNatuPySagLow: "As Modelled"
+JiggleNatuPySagHigh: "Heavy"
+JiggleNatuPySagTooltip: |-
+    Extra weight, as a steady droop. The mesh already shows the breasts under gravity, so 0 keeps the shape it was modelled in; higher values hang them lower, as if gravity pulled harder, and the droop turns with the body.
+JiggleNatuPyRangeValue: "Range ({value, number, ::.0} units at 400 mL)"
+JiggleNatuPyRangeLow: "Tight"
+JiggleNatuPyRangeHigh: "Free"
+JiggleNatuPyRangeTooltip: |-
+    How far the breasts may move before they are eased to a stop, for a 400 mL size. Bigger sizes get more room, with the square root of their volume: 984 mL gets about 1.6 times as much.
+JiggleNatuPySoftnessValue: "NatuPy Softness ({value, number, ::.00})"
+JiggleNatuPySoftnessLow: "As Fitted"
+JiggleNatuPySoftnessHigh: "Soft"
+JiggleNatuPySoftnessTooltip: "Softer tissue and support: a wider sway. 1 = as fitted."
+JiggleNatuPyDampingValue: "NatuPy Damping ({value, number, ::.00})"
+JiggleNatuPyDampingLow: "Long Sway"
+JiggleNatuPyDampingHigh: "As Fitted"
+JiggleNatuPyDampingTooltip: "How quickly a sway dies out. 1 = as fitted; lower values let it ring longer."
+JiggleNatuPyArmSwingValue: "Arm Swing ({value, number, ::.00})"
+JiggleNatuPyArmSwingLow: "Ignore Arms"
+JiggleNatuPyArmSwingHigh: "Strong"
+JiggleNatuPyArmSwingTooltip: "How much swinging the arms in opposite directions, as in walking and running, rocks the breasts. 1 = as fitted."
+JiggleNatuPyStepSofteningValue: "Step Softening ({value, number, ::.0} ms)"
+JiggleNatuPyStepSofteningLow: "Raw"
+JiggleNatuPyStepSofteningHigh: "Smooth"
+JiggleNatuPyStepSofteningTooltip: |-
+    The game lifts a body onto a stair step, off the ground or onto it in a single frame, a jolt no real step gives. This spreads those moves over this many milliseconds before they reach NatuPy; walking and running animations are not affected. 60 ms makes a staircase look like a real climb; higher values also delay the float of a jump.
 JiggleNatuPyTempoValue: "NatuPy Tempo ({value, number, ::.00})"
 JiggleNatuPyTempoLow: "Slow Swing"
 JiggleNatuPyTempoHigh: "As Fitted"
 JiggleNatuPyTempoTooltip: |-
-    How fast NatuPy breast motion plays. At 1, as fitted to real tissue, the breasts quiver quickly and settle within half a second. Lower values slow each swing down without making it bigger; 0.3 swings at about the speed of the spring.
+    How fast NatuPy breast motion plays. At 1, as NatuPy was fitted, the breasts quiver quickly and settle fast. Lower values slow each swing down and make it last longer; walking then sways more and sudden jolts less. 0.3 swings at about the speed of the spring.
 JiggleThigh: "Thigh Jiggle"
 JiggleThighTooltip: |-
     Also jiggles the upper-thigh flesh, mirroring the breast jiggle with the same spring, gravity and softness settings. Auto-rigs L/R thigh jiggle bones onto female bodies that lack them.
